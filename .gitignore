@@ -15,3 +15,6 @@
 local.properties
 .kotlin/
 **/build/
+/.idea/AndroidProjectSystem.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
