@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DropZone | About</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="shared-page about-page">
+
+    <!-- Desktop header -->
+    <header class="shared-header">
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img src="assets/DropZone Logo Header.png" alt="DropZone - Share Files. Stay Connected" class="header-logo">
+        </a>
+
+        <div class="connection-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            Connected to Host
+        </div>
+    </header>
+
+    <!-- Mobile header -->
+    <header class="mobile-header">
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img src="assets/DropZone Logo Header.png" alt="DropZone - Share Files. Stay Connected" class="mobile-header-logo">
+        </a>
+        <button class="hamburger-button" type="button" aria-label="Open menu" aria-controls="mobile-drawer" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 6h18M3 12h18M3 18h18"></path>
+            </svg>
+        </button>
+    </header>
+
+    <!-- Mobile drawer -->
+    <div class="drawer-overlay" aria-hidden="true"></div>
+    <aside class="mobile-drawer" id="mobile-drawer" aria-label="Main navigation">
+        <button class="drawer-close" type="button" aria-label="Close menu">&times;</button>
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img src="assets/DropZone Logo Header.png" alt="DropZone - Share Files. Stay Connected" class="drawer-logo">
+        </a>
+        <div class="drawer-divider"></div>
+        <nav class="drawer-navigation" aria-label="Mobile navigation">
+            <a href="shared.html" class="drawer-link" data-nav="shared">
+                <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
+                <span>Shared</span>
+            </a>
+            <a href="upload.html" class="drawer-link" data-nav="upload">
+                <img src="assets/icon/icon_upload_off.png" alt="" class="nav-icon">
+                <span>Upload</span>
+            </a>
+            <a href="about.html" class="drawer-link active" aria-current="page" data-nav="about">
+                <img src="assets/icon/icon_about_nav_on.png" alt="" class="nav-icon">
+                <span>About</span>
+            </a>
+        </nav>
+        <div class="drawer-footer">
+            <button type="button" class="leave-session-link" data-leave-session>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="leave-icon" aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path>
+                    <path d="M15 12H3"></path>
+                    <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                </svg>
+                <span>Leave Session</span>
+            </button>
+        </div>
+    </aside>
+
+    <div class="shared-layout about-layout">
+        <!-- Desktop sidebar -->
+        <aside class="desktop-sidebar">
+            <nav class="sidebar-navigation" aria-label="Main navigation">
+                <a href="shared.html" class="sidebar-link" data-nav="shared">
+                    <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
+                    <span>Shared</span>
+                </a>
+                <a href="upload.html" class="sidebar-link" data-nav="upload">
+                    <img src="assets/icon/icon_upload_off.png" alt="" class="nav-icon">
+                    <span>Upload</span>
+                </a>
+                <a href="about.html" class="sidebar-link active" aria-current="page" data-nav="about">
+                    <img src="assets/icon/icon_about_nav_on.png" alt="" class="nav-icon">
+                    <span>About</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <button type="button" class="leave-session-link" data-leave-session>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="leave-icon" aria-hidden="true">
+                        <path d="M10 17l5-5-5-5"></path>
+                        <path d="M15 12H3"></path>
+                        <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                    </svg>
+                    <span>Leave Session</span>
+                </button>
+            </div>
+        </aside>
+
+        <main class="about-content">
+            <h1>About DropZone</h1>
+            <div class="about-main-logo" role="img" aria-label="DropZone upload cloud logo"></div>
+            <h2>Share Files. Stay Connected</h2>
+            <p class="about-description">
+                DropZone lets connected devices upload, download, and access<br class="desktop-description-break">
+                shared files and links through a local Wi-Fi network.
+            </p>
+            <div class="about-divider"></div>
+            <div class="about-version">Version 1.0.0</div>
+        </main>
+    </div>
+
+    <!-- Leave session confirmation -->
+    <div class="confirmation-overlay" id="leaveConfirmation" aria-hidden="true">
+        <section class="confirmation-modal" role="dialog" aria-modal="true" aria-labelledby="confirmationTitle" aria-describedby="confirmationMessage">
+            <div class="confirmation-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path><path d="M15 12H3"></path><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                </svg>
+            </div>
+            <h2 id="confirmationTitle">Leave Session?</h2>
+            <p id="confirmationMessage">Are you sure you want to leave this session? You'll be returned to the landing page.</p>
+            <div class="confirmation-actions">
+                <button type="button" class="confirm-leave-button" id="confirmLeave">Yes, Leave Session</button>
+                <button type="button" class="cancel-leave-button" id="cancelLeave">Stay in Session</button>
+            </div>
+        </section>
+    </div>
+
+    <script src="js/shared.js"></script>
+</body>
+</html>
