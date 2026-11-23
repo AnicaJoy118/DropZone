@@ -8,19 +8,19 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -29,7 +29,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -37,12 +36,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -56,46 +52,58 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
 // =====================================================================
-// Colors (Canva palette) + tints
+// Colors (new blue design)
 // =====================================================================
 object DZ {
-    val Navy = Color(0xFF172A39)     // #172a39
-    val Beige = Color(0xFFE9E4E0)    // #e9e4e0
-    val Orange = Color(0xFFFC563C)   // #fc563c
-    val Slate = Color(0xFF6E7575)    // #6e7575
+    val Navy = Color(0xFF14284B)       // main text
+    val Blue = Color(0xFF1566D2)       // buttons, selected items
+    val BlueDark = Color(0xFF0B4FB3)   // headings
+    val BlueSoft = Color(0xFF86B6F0)   // link / connected pills
+    val Sky = Color(0xFFC9E4FB)        // panels
+    val BgTop = Color(0xFF9CC9F2)      // screen background gradient
+    val BgBottom = Color(0xFFE0F0FF)
+    val Red = Color(0xFFE5484D)        // delete / warnings
 
-    // Light fills used in the Canva design
-    val Field = Color(0xFFCBD2DC)
-    val Panel = Color(0xFFD9DCDF)
-
-    // Server ON / OFF card colors, kept exactly as in the mockup
-    val Green = Color(0xFF00B85C)
-    val GreenLight = Color(0xFFA8DE8C)
-    val PinkLight = Color(0xFFF9B5AE)
+    // Server card states
+    val OffCard = Color(0xFFF4A3A3)
+    val OffChip = Color(0xFFF2604F)
+    val OffIcon = Color(0xFFD65A5A)
+    val OnCard = Color(0xFFA9E2BA)
+    val OnChip = Color(0xFF2B7A4B)
+    val OnIcon = Color(0xFF1E6B3C)
 }
 
 // =====================================================================
 // Data the UI needs. The backend team fills these in.
-// progress: 0f..1f while uploading, 1f = finished and shared.
 // =====================================================================
 data class SharedFile(
     val id: Long,
     val name: String,
     val sizeBytes: Long,     // file size in bytes
-    val progress: Float = 1f,
+    val progress: Float = 1f, // 0f..1f while uploading, 1f = finished and shared
     val link: String = ""    // TODO (backend): download link for this file
 ) {
     val sizeLabel: String get() = formatSize(sizeBytes)   // e.g. "25.5 MB"
 }
+
+data class SharedLink(
+    val id: Long,
+    val title: String,
+    val url: String
+)
 
 fun formatSize(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> "%.1f GB".format(bytes / 1e9)
@@ -107,39 +115,28 @@ fun formatSize(bytes: Long): String = when {
 // Server options chosen in Settings. TODO (backend): apply these when the server starts.
 data class ServerSettings(
     val port: Int = 8080,
-    val requirePassword: Boolean = false,
-    val joinPassword: String = "",
+    val sessionPassword: String = "",   // required: joiners must enter it to open the files and links
     val allowUploads: Boolean = true
 )
-
-// The list starts empty. Files you pick on the Upload tab appear here.
-// TODO (backend): pass the real shared files (with their links) into the app instead.
-private val sampleFiles = emptyList<SharedFile>()
 
 // =====================================================================
 // Root. Backend hook points are the parameters of DropZoneApp.
 // =====================================================================
-enum class AuthScreen { Login, SignUp, Main }
+enum class AppScreen { Splash, Main }
 
 @Composable
 fun DropZoneApp(
-    // TODO (backend): real address of the hosted server, e.g. "http://192.168.1.5:8080"
-    serverLink: String = "https://192.168.1.1:8080",
+    // TODO (backend): real address of the hosted server, e.g. "http://192.168.1.8:8080"
+    serverLink: String = "https://192.168.1.8:8080",
     // TODO (backend): number of devices currently connected
     connectedDevices: Int = 0,
-    // TODO (backend): login / sign up logic
-    onLogin: (username: String, password: String) -> Unit = { _, _ -> },
-    onSignUp: (username: String, email: String, password: String) -> Unit = { _, _, _ -> },
-    // TODO (backend): start or stop the server
-    onServerToggle: (on: Boolean) -> Unit = {},
+    // TODO (backend): start or stop the server. "settings" holds the session password,
+    // the port and the upload permission chosen by the host.
+    onServerToggle: (on: Boolean, settings: ServerSettings) -> Unit = { _, _ -> },
     // TODO (backend): save / export a file
     onDownload: (SharedFile) -> Unit = {},
-    // TODO (backend): change the account password
-    onChangePassword: (oldPassword: String, newPassword: String) -> Unit = { _, _ -> },
-    // TODO (backend): apply port / join password / upload permission
+    // TODO (backend): the host changed the port, session password or upload permission
     onServerSettingsChange: (ServerSettings) -> Unit = {},
-    // TODO (backend): end the session
-    onLogout: () -> Unit = {},
 
     // ---- Files ----
     // TODO (backend): the real shared files, with upload progress and links.
@@ -147,54 +144,53 @@ fun DropZoneApp(
     files: List<SharedFile>? = null,
     // TODO (backend): the files the user picked on the Upload tab. Upload these.
     onFilesPicked: (List<Uri>) -> Unit = {},
-    // TODO (backend): the user removed one file from the list
+    // TODO (backend): the user removed one file (or cancelled its upload)
     onRemoveFile: (SharedFile) -> Unit = {},
     // TODO (backend): the user confirmed "Clear all shared files"
-    onClearFiles: () -> Unit = {}
+    onClearFiles: () -> Unit = {},
+
+    // ---- Links ----
+    // TODO (backend): the real shared links. Leave it null for demo mode.
+    links: List<SharedLink>? = null,
+    // TODO (backend): the user added a link on the Upload tab
+    onAddLink: (title: String, url: String) -> Unit = { _, _ -> },
+    // TODO (backend): the user removed a link
+    onRemoveLink: (SharedLink) -> Unit = {},
+
+    // ---- Saved tab (Shared tab > Saved) ----
+    // TODO (backend): items saved from earlier sessions
+    savedFiles: List<SharedFile> = emptyList(),
+    savedLinks: List<SharedLink> = emptyList()
 ) {
     val context = LocalContext.current
-    var screen by rememberSaveable { mutableStateOf(AuthScreen.Login) }
-    var username by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
+    var screen by rememberSaveable { mutableStateOf(AppScreen.Splash) }
     var port by rememberSaveable { mutableStateOf(8080) }
-    var requirePassword by rememberSaveable { mutableStateOf(false) }
-    var joinPassword by rememberSaveable { mutableStateOf("") }
+    var sessionPassword by rememberSaveable { mutableStateOf("") }
     var allowUploads by rememberSaveable { mutableStateOf(true) }
 
-    // Files: the backend's list if it gives one, otherwise a local list (demo mode)
-    val localFiles = remember { mutableStateListOf<SharedFile>().apply { addAll(sampleFiles) } }
+    // Files and links: the backend's lists if given, otherwise local lists (demo mode)
+    val localFiles = remember { mutableStateListOf<SharedFile>() }
+    val localLinks = remember { mutableStateListOf<SharedLink>() }
     val shownFiles: List<SharedFile> = files ?: localFiles
+    val shownLinks: List<SharedLink> = links ?: localLinks
     val backendControlsFiles = files != null
+    val backendControlsLinks = links != null
 
-    val settings = ServerSettings(port, requirePassword, joinPassword, allowUploads)
+    val settings = ServerSettings(port, sessionPassword, allowUploads)
     val updateSettings: (ServerSettings) -> Unit = { s ->
         port = s.port
-        requirePassword = s.requirePassword
-        joinPassword = s.joinPassword
+        sessionPassword = s.sessionPassword
         allowUploads = s.allowUploads
         onServerSettingsChange(s)
     }
 
     when (screen) {
-        AuthScreen.Login -> LoginScreen(
-            onLogin = { u, p ->
-                username = u
-                onLogin(u, p)
-                screen = AuthScreen.Main
-            },
-            onSignUp = { screen = AuthScreen.SignUp }
-        )
-        AuthScreen.SignUp -> SignUpScreen(
-            onDone = { u, e, p ->
-                username = u
-                email = e
-                onSignUp(u, e, p)
-                screen = AuthScreen.Main
-            },
-            onBackToLogin = { screen = AuthScreen.Login }
-        )
-        AuthScreen.Main -> MainScaffold(
+        AppScreen.Splash -> SplashScreen(onFinished = { screen = AppScreen.Main })
+        AppScreen.Main -> MainScaffold(
             files = shownFiles,
+            links = shownLinks,
+            savedFiles = savedFiles,
+            savedLinks = savedLinks,
             onPickFiles = { uris ->
                 onFilesPicked(uris)
                 if (!backendControlsFiles) uris.forEach { localFiles.add(readFileInfo(context, it)) }
@@ -203,134 +199,27 @@ fun DropZoneApp(
                 onRemoveFile(file)
                 if (!backendControlsFiles) localFiles.remove(file)
             },
+            onAddLink = { title, url ->
+                onAddLink(title, url)
+                if (!backendControlsLinks) {
+                    localLinks.add(SharedLink(System.nanoTime(), title.ifBlank { url }, url))
+                }
+            },
+            onRemoveLink = { link ->
+                onRemoveLink(link)
+                if (!backendControlsLinks) localLinks.remove(link)
+            },
             serverLink = serverLink,
             connectedDevices = connectedDevices,
-            username = username,
-            email = email,
             settings = settings,
             onSettingsChange = updateSettings,
             onServerToggle = onServerToggle,
             onDownload = onDownload,
-            onChangePassword = onChangePassword,
             onClearFiles = {
                 onClearFiles()
                 if (!backendControlsFiles) localFiles.clear()
-            },
-            onLogout = {
-                onLogout()
-                screen = AuthScreen.Login
             }
         )
-    }
-}
-
-enum class Tab(val label: String, val icon: ImageVector) {
-    Home("Home", Icons.Filled.Home),
-    Upload("Upload", Icons.Filled.CloudUpload),
-    Files("Files", Icons.Filled.Folder),
-    Settings("Setting", Icons.Filled.Settings)
-}
-
-@Composable
-fun MainScaffold(
-    files: List<SharedFile>,
-    onPickFiles: (List<Uri>) -> Unit,
-    onRemoveFile: (SharedFile) -> Unit,
-    serverLink: String,
-    connectedDevices: Int,
-    username: String,
-    email: String,
-    settings: ServerSettings,
-    onSettingsChange: (ServerSettings) -> Unit,
-    onServerToggle: (Boolean) -> Unit,
-    onDownload: (SharedFile) -> Unit,
-    onChangePassword: (String, String) -> Unit,
-    onClearFiles: () -> Unit,
-    onLogout: () -> Unit
-) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    var serverOn by rememberSaveable { mutableStateOf(false) }
-    var showQr by rememberSaveable { mutableStateOf(false) }
-
-    BackHandler(enabled = showQr) { showQr = false }
-
-    Scaffold(
-        containerColor = DZ.Beige,
-        bottomBar = {
-            // Floating rounded bar, like the Canva design
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(DZ.Slate, RoundedCornerShape(28.dp))
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Tab.values().forEach { t ->
-                        val selected = tab == t && !showQr
-                        val tint = if (selected) Color.White else Color.Black
-                        Column(
-                            Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { tab = t; showQr = false }
-                                .padding(horizontal = 12.dp, vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(t.icon, t.label, tint = tint, modifier = Modifier.size(32.dp))
-                            Text(t.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tint)
-                        }
-                    }
-                }
-            }
-        }
-    ) { padding ->
-        Box(Modifier.padding(padding).statusBarsPadding()) {
-            if (showQr) {
-                QrScreen(serverLink, serverOn, onBack = { showQr = false })
-            } else {
-                when (tab) {
-                    Tab.Home -> HomeScreen(
-                        serverOn = serverOn,
-                        onToggle = { serverOn = it; onServerToggle(it) },
-                        link = serverLink,
-                        connected = connectedDevices,
-                        files = files.filter { it.progress >= 1f },
-                        onQrClick = { showQr = true },
-                        onViewAll = { tab = Tab.Files },
-                        onRemove = onRemoveFile,
-                        onDownload = onDownload
-                    )
-                    Tab.Upload -> UploadScreen(
-                        files = files,
-                        onPicked = onPickFiles
-                    )
-                    Tab.Files -> FilesScreen(
-                        files = files.filter { it.progress >= 1f },
-                        onRemove = onRemoveFile,
-                        onDownload = onDownload
-                    )
-                    Tab.Settings -> SettingsScreen(
-                        username = username,
-                        email = email,
-                        serverOn = serverOn,
-                        settings = settings,
-                        onSettingsChange = onSettingsChange,
-                        files = files,
-                        onChangePassword = onChangePassword,
-                        onClearFiles = onClearFiles,
-                        onLogout = {
-                            if (serverOn) onServerToggle(false)
-                            onLogout()
-                        }
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -348,270 +237,320 @@ private fun readFileInfo(context: Context, uri: Uri): SharedFile {
     return SharedFile(System.nanoTime(), name, size, 1f)
 }
 
+// =====================================================================
+// Shared building blocks
+// =====================================================================
 @Composable
-fun PlaceholderScreen(title: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(title, fontSize = 24.sp, color = DZ.Navy, fontWeight = FontWeight.Bold)
-    }
+fun AppBackground(content: @Composable BoxScope.() -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(DZ.BgTop, DZ.BgBottom))),
+        content = content
+    )
 }
 
-// =====================================================================
-// Shared bits
-// =====================================================================
 @Composable
-fun Logo() {
-    // res/drawable/logo_dropzone.png
+fun AppLogo(width: Dp = 190.dp) {
+    // res/drawable/logo_horizontal.png
     Image(
-        painter = painterResource(R.drawable.logo_dropzone),
+        painter = painterResource(R.drawable.logo_horizontal),
         contentDescription = "DropZone",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.width(220.dp)
+        modifier = Modifier.width(width)
     )
 }
 
-// Titles ("LOG IN", "SIGN UP", ...). To use Bisdak:
-//   1. put the font file in res/font and name it exactly: bisdak.ttf
-//   2. delete the line below and un-comment the one under it
-private val titleFont = FontFamily.Monospace
-// private val titleFont = FontFamily(Font(R.font.bisdak))
+@Composable
+fun AppHeader() {
+    Box(Modifier.fillMaxWidth().background(Color.White)) {
+        Box(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) { AppLogo() }
+    }
+}
 
 @Composable
-fun LabeledField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    password: Boolean = false
-) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(label, color = Color.White, fontSize = 12.sp)
+fun PageTitle(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = DZ.Navy, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            shape = RoundedCornerShape(50),
-            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = DZ.Field,
-                unfocusedContainerColor = DZ.Field,
-                focusedBorderColor = Color.Transparent,
-                unfocusedBorderColor = Color.Transparent
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-// ---------- Login / Sign up background (shapes from the Canva design) ----------
-@Composable
-fun BackgroundShapes(modifier: Modifier = Modifier) {
-    val orange = DZ.Orange
-    val salmon = DZ.Orange.copy(alpha = 0.5f)
-    val grey = DZ.Slate.copy(alpha = 0.55f)
-
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-
-        fun poly(color: Color, vararg pts: Pair<Float, Float>) {
-            val path = Path().apply {
-                moveTo(pts[0].first * w, pts[0].second * h)
-                for (i in 1 until pts.size) lineTo(pts[i].first * w, pts[i].second * h)
-                close()
-            }
-            drawPath(path, color)
-        }
-
-        fun box(color: Color, x: Float, y: Float, wd: Float, ht: Float, radiusDp: Float) {
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x * w, y * h),
-                size = Size(wd * w, ht * h),
-                cornerRadius = CornerRadius(radiusDp.dp.toPx())
-            )
-        }
-
-        // big orange shapes
-        poly(orange, 0.02f to 0.015f, 0.21f to 0.015f, 0.32f to 0.175f, 0.02f to 0.175f)
-        poly(orange, 1.0f to 0.31f, 1.0f to 0.52f, 0.69f to 0.44f)
-        poly(orange, 0.10f to 0.885f, 0.40f to 0.77f, 0.62f to 1.0f, 0.12f to 1.0f)
-
-        // salmon circle + rings
-        drawCircle(salmon, radius = 0.15f * w, center = Offset(0.835f * w, 0.17f * h))
-        drawCircle(salmon, radius = 0.105f * w, center = Offset(0.03f * w, 0.54f * h), style = Stroke(width = 0.07f * w))
-        drawCircle(salmon, radius = 0.12f * w, center = Offset(0.84f * w, 0.955f * h), style = Stroke(width = 0.07f * w))
-
-        // grey rounded squares
-        box(grey, 0.02f, 0.175f, 0.24f, 0.195f, 40f)
-        box(grey, 0.77f, 0.59f, 0.23f, 0.20f, 30f)
-        box(grey, 0.02f, 0.60f, 0.11f, 0.20f, 20f)
-
-        // dotted connector lines
-        val dotted = Stroke(
-            width = 3.dp.toPx(),
-            cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 12f))
-        )
-        val lineColor = DZ.Navy.copy(alpha = 0.7f)
-        val docToCloud = Path().apply {
-            moveTo(0.88f * w, 0.168f * h)
-            lineTo(0.70f * w, 0.150f * h)
-        }
-        drawPath(docToCloud, lineColor, style = dotted)
-        val imageToMail = Path().apply {
-            moveTo(0.14f * w, 0.272f * h)
-            quadraticBezierTo(0.30f * w, 0.285f * h, 0.36f * w, 0.238f * h)
-        }
-        drawPath(imageToMail, lineColor, style = dotted)
+        Text(subtitle, fontSize = 15.sp, color = DZ.Navy, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun DecorIcon(icon: ImageVector, x: Dp, y: Dp) {
-    Icon(
-        icon, null, tint = DZ.Slate,
-        modifier = Modifier.offset(x - 12.dp, y - 12.dp).size(24.dp)
+fun SectionLabel(text: String) {
+    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DZ.Navy)
+}
+
+private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = this.drawBehind {
+    drawRoundRect(
+        color = color,
+        cornerRadius = CornerRadius(radius.toPx()),
+        style = Stroke(
+            width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
+        )
     )
 }
 
 @Composable
-fun AuthLayout(content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(DZ.Beige)) {
-        val w = maxWidth
-        val h = maxHeight
-
-        BackgroundShapes(Modifier.fillMaxSize())
-        DecorIcon(Icons.Filled.Cloud, w * 0.64f, h * 0.15f)
-        DecorIcon(Icons.Filled.Description, w * 0.92f, h * 0.168f)
-        DecorIcon(Icons.Filled.Image, w * 0.09f, h * 0.272f)
-        DecorIcon(Icons.Filled.Email, w * 0.41f, h * 0.238f)
-
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(16.dp))
-            Logo()
-            Spacer(Modifier.height(h * 0.13f))
-            Column(
+fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(DZ.Sky, RoundedCornerShape(50))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEachIndexed { i, (label, icon) ->
+            val on = i == selected
+            Row(
                 Modifier
-                    .fillMaxWidth()
-                    .background(DZ.Slate.copy(alpha = 0.92f), RoundedCornerShape(32.dp))
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                content = content
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) DZ.Blue else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) {
+                    Icon(icon, null, tint = if (on) Color.White else DZ.Blue, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(label, color = if (on) Color.White else DZ.Blue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
+    Box(modifier.height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFD3E4F7))) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .background(DZ.Blue)
+        )
+    }
+}
+
+@Composable
+fun CardBox(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE3E8EF))), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.7f), shape)
+            .padding(14.dp),
+        content = content
+    )
+}
+
+@Composable
+fun EmptyState(title: String, body: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DZ.Navy, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Text(body, fontSize = 13.sp, color = DZ.Navy, textAlign = TextAlign.Center)
+    }
+}
+
+// =====================================================================
+// Splash
+// =====================================================================
+@Composable
+fun SplashScreen(onFinished: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(durationMillis = 1800, easing = LinearEasing))
+        onFinished()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color.White, Color(0xFF6DB8F8)),
+                    start = Offset.Zero,
+                    end = Offset.Infinite
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // res/drawable/logo_stacked.png (cloud, DROPZONE and the tagline)
+            Image(
+                painter = painterResource(R.drawable.logo_stacked),
+                contentDescription = "DropZone",
+                modifier = Modifier.width(240.dp)
             )
             Spacer(Modifier.height(24.dp))
+            Box(
+                Modifier
+                    .width(150.dp)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFFD6E9FB))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress.value)
+                        .fillMaxHeight()
+                        .background(DZ.Blue)
+                )
+            }
         }
     }
 }
 
 // =====================================================================
-// Login
+// Text field colors
 // =====================================================================
 @Composable
-fun LoginScreen(onLogin: (String, String) -> Unit, onSignUp: () -> Unit) {
-    var user by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White,
+    focusedBorderColor = DZ.Blue,
+    unfocusedBorderColor = DZ.Blue.copy(alpha = 0.3f)
+)
 
-    AuthLayout {
-        Text(
-            "LOG IN", color = Color.White, fontSize = 34.sp,
-            fontFamily = titleFont, fontWeight = FontWeight.Black, letterSpacing = 2.sp
-        )
-        Text(
-            "Welcome back! Please sign in to continue",
-            color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(20.dp))
-        LabeledField("Username", user, { user = it })
-        Spacer(Modifier.height(12.dp))
-        LabeledField("Password", pass, { pass = it }, password = true)
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = { onLogin(user, pass) },
-            shape = RoundedCornerShape(2.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = DZ.Navy),
-            modifier = Modifier.fillMaxWidth().height(40.dp)
-        ) { Text("Log In", fontSize = 12.sp) }
-
-        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = DZ.Navy)
-        Row {
-            Text("Don't have an account?  ", color = Color.White, fontSize = 12.sp)
-            Text(
-                "Sign Up", color = Color.White, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onSignUp() }
-            )
-        }
-    }
+// =====================================================================
+// Main (header + tabs + bottom bar)
+// =====================================================================
+enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Filled.Home),
+    Upload("Upload", Icons.Filled.CloudUpload),
+    Shared("Shared", Icons.Filled.Folder),
+    Settings("Settings", Icons.Filled.Settings)
 }
 
-// =====================================================================
-// Sign up
-// =====================================================================
 @Composable
-fun SignUpScreen(onDone: (String, String, String) -> Unit, onBackToLogin: () -> Unit) {
-    var user by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+fun MainScaffold(
+    files: List<SharedFile>,
+    links: List<SharedLink>,
+    savedFiles: List<SharedFile>,
+    savedLinks: List<SharedLink>,
+    onPickFiles: (List<Uri>) -> Unit,
+    onRemoveFile: (SharedFile) -> Unit,
+    onAddLink: (String, String) -> Unit,
+    onRemoveLink: (SharedLink) -> Unit,
+    serverLink: String,
+    connectedDevices: Int,
+    settings: ServerSettings,
+    onSettingsChange: (ServerSettings) -> Unit,
+    onServerToggle: (Boolean, ServerSettings) -> Unit,
+    onDownload: (SharedFile) -> Unit,
+    onClearFiles: () -> Unit
+) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var serverOn by rememberSaveable { mutableStateOf(false) }
+    var askPassword by remember { mutableStateOf(false) }
 
-    BackHandler { onBackToLogin() }
-
-    AuthLayout {
-        Text(
-            "SIGN UP", color = Color.White, fontSize = 34.sp,
-            fontFamily = titleFont, fontWeight = FontWeight.Black, letterSpacing = 2.sp
-        )
-        Text(
-            "Create an account to start sharing files",
-            color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(20.dp))
-        LabeledField("Username", user, { user = it })
-        Spacer(Modifier.height(12.dp))
-        LabeledField("Email", email, { email = it })
-        Spacer(Modifier.height(12.dp))
-        LabeledField("Password", pass, { pass = it }, password = true)
-        Spacer(Modifier.height(12.dp))
-        LabeledField("Confirm Password", confirm, { confirm = it }, password = true)
-
-        error?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(it, color = Color(0xFFFFC2B8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                error = when {
-                    user.isBlank() || email.isBlank() || pass.isBlank() -> "Please fill in all fields"
-                    !email.contains("@") -> "Enter a valid email"
-                    pass.length < 6 -> "Password must be at least 6 characters"
-                    pass != confirm -> "Passwords do not match"
-                    else -> null
+    AppBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = { BottomBar(tab) { tab = it } }
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                AppHeader()
+                Box(Modifier.weight(1f)) {
+                    when (tab) {
+                        Tab.Home -> HomeScreen(
+                            serverOn = serverOn,
+                            onToggle = { on ->
+                                if (on && settings.sessionPassword.isBlank()) {
+                                    // a session password is required before sharing starts
+                                    askPassword = true
+                                } else {
+                                    serverOn = on
+                                    onServerToggle(on, settings)
+                                }
+                            },
+                            link = serverLink,
+                            connected = connectedDevices,
+                            sessionPassword = settings.sessionPassword,
+                            files = files,
+                            links = links,
+                            onViewAll = { tab = Tab.Shared },
+                            onDownload = onDownload,
+                            onRemoveFile = onRemoveFile,
+                            onRemoveLink = onRemoveLink
+                        )
+                        Tab.Upload -> UploadScreen(
+                            files = files,
+                            links = links,
+                            onPicked = onPickFiles,
+                            onRemoveFile = onRemoveFile,
+                            onAddLink = onAddLink,
+                            onRemoveLink = onRemoveLink,
+                            onDownload = onDownload
+                        )
+                        Tab.Shared -> SharedScreen(
+                            files = files,
+                            links = links,
+                            savedFiles = savedFiles,
+                            savedLinks = savedLinks,
+                            onDownload = onDownload,
+                            onRemoveFile = onRemoveFile,
+                            onRemoveLink = onRemoveLink
+                        )
+                        Tab.Settings -> SettingsScreen(
+                            serverOn = serverOn,
+                            settings = settings,
+                            onSettingsChange = onSettingsChange,
+                            files = files,
+                            onClearFiles = onClearFiles
+                        )
+                    }
                 }
-                if (error == null) onDone(user, email, pass)
-            },
-            shape = RoundedCornerShape(2.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = DZ.Navy),
-            modifier = Modifier.fillMaxWidth().height(40.dp)
-        ) { Text("Create Account", fontSize = 12.sp) }
+            }
+        }
 
-        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = DZ.Navy)
-        Row {
-            Text("Already have an account?  ", color = Color.White, fontSize = 12.sp)
-            Text(
-                "Log In", color = Color.White, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onBackToLogin() }
+        if (askPassword) {
+            SessionPasswordDialog(
+                current = settings.sessionPassword,
+                intro = "Set a session password before you start sharing. Joiners must enter it to open your files and links.",
+                onDismiss = { askPassword = false },
+                onConfirm = { password ->
+                    val updated = settings.copy(sessionPassword = password)
+                    onSettingsChange(updated)
+                    askPassword = false
+                    serverOn = true
+                    onServerToggle(true, updated)
+                }
             )
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .navigationBarsPadding()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        Tab.values().forEach { t ->
+            val tint = if (t == selected) DZ.Blue else DZ.Navy
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelect(t) }
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(t.icon, t.label, tint = tint, modifier = Modifier.size(30.dp))
+                Text(t.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = tint)
+            }
         }
     }
 }
@@ -625,252 +564,256 @@ fun HomeScreen(
     onToggle: (Boolean) -> Unit,
     link: String,
     connected: Int,
+    sessionPassword: String,
     files: List<SharedFile>,
-    onQrClick: () -> Unit,
+    links: List<SharedLink>,
     onViewAll: () -> Unit,
-    onRemove: (SharedFile) -> Unit,
-    onDownload: (SharedFile) -> Unit
+    onDownload: (SharedFile) -> Unit,
+    onRemoveFile: (SharedFile) -> Unit,
+    onRemoveLink: (SharedLink) -> Unit
 ) {
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
+    var showQr by remember { mutableStateOf(false) }
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Logo() }
-
-        // One card that switches between OFF and ON
-        Crossfade(targetState = serverOn, label = "server") { on ->
-            ServerCard(on = on, onClick = { onToggle(!on) }, modifier = Modifier.fillMaxWidth())
-        }
-
-        // QR + link + devices
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .background(DZ.Slate, RoundedCornerShape(28.dp))
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { onQrClick() }   // opens the QR page
-            ) {
-                Icon(Icons.Filled.QrCodeScanner, "Show QR code", tint = DZ.Green, modifier = Modifier.size(96.dp))
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier
-                        .background(DZ.Panel, RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Description, null, tint = DZ.Slate, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Open QR", color = DZ.Orange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            Box(
-                Modifier
-                    .padding(horizontal = 12.dp)
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(Color.White)
-            )
-
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Link, null, tint = Color.White)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Website Link", color = Color.White, fontSize = 13.sp)
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(DZ.Field, RoundedCornerShape(50))
-                        .padding(start = 14.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        link, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(link))
-                            Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) { Icon(Icons.Filled.ContentCopy, "Copy link", tint = DZ.Navy) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Groups, null, tint = DZ.Navy)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Connected Devices", color = Color.White, fontSize = 13.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier.size(26.dp).background(DZ.Navy, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) { Text("$connected", color = Color.White, fontSize = 12.sp) }
-                }
-            }
-        }
-
-        // Shared files
-        SharedFilesCard(
-            files = files,
-            limit = 4,
-            onViewAll = onViewAll,
-            onRemove = onRemove,
-            onDownload = onDownload
-        )
+        ServerCard(serverOn, onToggle)
+        QrPanel(serverOn, link, connected, onExpand = { showQr = true })
+        SharedPreviewCard(files, links, onViewAll, onDownload, onRemoveFile, onRemoveLink)
     }
+
+    if (showQr) QrDialog(link, serverOn, connected, sessionPassword, onDismiss = { showQr = false })
 }
 
 @Composable
-fun ServerCard(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val bg = if (on) DZ.GreenLight else DZ.PinkLight
-    val chipBg = if (on) Color(0xFF86D96A) else Color(0xFFF0A8A0)
-    val btn = if (on) DZ.Green else DZ.Orange
-
+fun ServerCard(on: Boolean, onToggle: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
-        modifier
-            .background(bg, RoundedCornerShape(20.dp))
+        Modifier
+            .fillMaxWidth()
+            .background(if (on) DZ.OnCard else DZ.OffCard, shape)
+            .border(1.dp, Color.White.copy(alpha = 0.6f), shape)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Text(
+            if (on) "SERVER ON" else "SERVER OFF",
+            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth(0.62f)
+                .background(if (on) DZ.OnChip else DZ.OffChip, RoundedCornerShape(50))
+                .padding(vertical = 4.dp)
+        )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (on) "SERVER ON" else "SERVER OFF",
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .background(chipBg, RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                    if (on) "You're Live!" else "Sharing is Off",
+                    fontSize = 26.sp, fontWeight = FontWeight.Bold, color = DZ.Navy
                 )
                 Text(
-                    if (on) "YOU'RE LIVE" else "NOT SHARING",
-                    fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.Black
-                )
-                Text(
-                    if (on) "Your server is ready for joiners" else "Your server currently stopped",
-                    fontSize = 12.sp
+                    if (on) "Your server is ready for joiners." else "Start the server to share files and links with others.",
+                    fontSize = 12.sp, color = DZ.Navy
                 )
             }
             Icon(
                 if (on) Icons.Filled.Wifi else Icons.Filled.WifiOff, null,
-                modifier = Modifier.size(64.dp)
+                tint = if (on) DZ.OnIcon else DZ.OffIcon,
+                modifier = Modifier.size(76.dp)
             )
         }
         Button(
-            onClick = onClick,
-            shape = RoundedCornerShape(50),
-            colors = ButtonDefaults.buttonColors(containerColor = btn),
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (on) "TURN OFF" else "TURN ON", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+            onClick = { onToggle(!on) },
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) {
+            Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (on) "TURN OFF" else "TURN ON", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
     }
 }
 
 @Composable
-fun SharedFilesCard(
-    files: List<SharedFile>,
-    limit: Int?,
-    onViewAll: (() -> Unit)?,
-    onRemove: (SharedFile) -> Unit,
-    onDownload: (SharedFile) -> Unit
-) {
+private fun InfoPill(icon: ImageVector, text: String, onCopy: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(DZ.BlueSoft, RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text, fontSize = 12.sp, color = DZ.Navy,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        if (onCopy != null) {
+            Icon(
+                Icons.Filled.ContentCopy, "Copy link", tint = Color.White,
+                modifier = Modifier.size(20.dp).clickable { onCopy() }
+            )
+        }
+    }
+}
+
+@Composable
+fun QrPanel(serverOn: Boolean, link: String, connected: Int, onExpand: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
     Column(
         Modifier
             .fillMaxWidth()
-            .background(DZ.Panel, RoundedCornerShape(20.dp))
-            .padding(12.dp)
+            .background(DZ.Sky, RoundedCornerShape(20.dp))
+            .dashedBorder(DZ.Blue.copy(alpha = 0.6f), 20.dp)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Folder, null, tint = DZ.Navy, modifier = Modifier.size(32.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Shared Files", fontWeight = FontWeight.Bold, color = DZ.Navy, modifier = Modifier.weight(1f))
-            if (onViewAll != null) {
+        if (serverOn) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .background(Color.White, RoundedCornerShape(8.dp))
+                        .padding(4.dp)
+                        .clickable { onExpand() }
+                ) { QrCode(link, Modifier.size(96.dp)) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InfoPill(Icons.Filled.Link, link, onCopy = {
+                        clipboard.setText(AnnotatedString(link))
+                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                    })
+                    InfoPill(Icons.Filled.Groups, "$connected connected")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Info, null, tint = DZ.Blue, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    "View All  →", fontSize = 12.sp, color = DZ.Navy,
-                    modifier = Modifier.clickable { onViewAll() }
+                    "Connect to the hotspot, scan the QR code, or enter the link.",
+                    fontSize = 12.sp, color = DZ.Navy, modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onExpand) {
+                    Icon(Icons.Filled.OpenInFull, "Enlarge QR code", tint = DZ.Navy)
+                }
+            }
+        } else {
+            Icon(Icons.Filled.QrCodeScanner, null, tint = DZ.Navy, modifier = Modifier.size(84.dp))
+            Text(
+                "Turn on sharing to display your QR code and link.",
+                fontSize = 14.sp, color = DZ.Navy, textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun QrDialog(link: String, serverOn: Boolean, connected: Int, sessionPassword: String, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var reveal by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .background(Color.White, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Connect to DropZone", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = DZ.BlueDark)
+            Text(
+                "Scan the QR code or use the link below to join this session.",
+                fontSize = 12.sp, color = DZ.Navy, textAlign = TextAlign.Center
+            )
+            if (serverOn) {
+                QrCode(link, Modifier.size(230.dp))
+                InfoPill(Icons.Filled.Link, link, onCopy = {
+                    clipboard.setText(AnnotatedString(link))
+                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, null, tint = DZ.Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Password: " + if (reveal) sessionPassword else "\u2022".repeat(sessionPassword.length.coerceAtLeast(6)),
+                        fontSize = 14.sp, color = DZ.Navy
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (reveal) "Hide" else "Show",
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DZ.Blue,
+                        modifier = Modifier.clickable { reveal = !reveal }
+                    )
+                }
+            } else {
+                Text(
+                    "Your server is off. Close this and tap TURN ON to get your QR code.",
+                    fontSize = 14.sp, color = DZ.Navy, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DZ.Navy)
-        if (files.isEmpty()) {
-            Text(
-                "No files shared yet. Go to Upload to add some.",
-                fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
-            )
-        } else {
-            val shown = if (limit != null) files.take(limit) else files
-            shown.forEach { file ->
-                FileRow(file, onRemove = { onRemove(file) }, onDownload = { onDownload(file) })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Groups, null, tint = DZ.Blue)
+                Spacer(Modifier.width(8.dp))
+                Text("$connected connected", fontSize = 15.sp, color = DZ.Navy)
             }
         }
     }
 }
 
 @Composable
-fun FileRow(file: SharedFile, onRemove: () -> Unit, onDownload: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Description, null, tint = DZ.Navy, modifier = Modifier.size(44.dp))
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
+fun SharedPreviewCard(
+    files: List<SharedFile>,
+    links: List<SharedLink>,
+    onViewAll: () -> Unit,
+    onDownload: (SharedFile) -> Unit,
+    onRemoveFile: (SharedFile) -> Unit,
+    onRemoveLink: (SharedLink) -> Unit
+) {
+    val done = files.filter { it.progress >= 1f }
+    CardBox {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Folder, null, tint = DZ.Blue, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
-                file.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DZ.Navy,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                "Shared Files & Links", fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                color = DZ.Navy, modifier = Modifier.weight(1f)
             )
-            Text(file.sizeLabel, fontSize = 11.sp)
+            Row(Modifier.clickable { onViewAll() }, verticalAlignment = Alignment.CenterVertically) {
+                Text("View All", fontSize = 12.sp, color = DZ.Navy)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Filled.ArrowForward, null, tint = DZ.Navy, modifier = Modifier.size(18.dp))
+            }
         }
-        IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, "Download", tint = DZ.Navy) }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = DZ.Navy) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Copy link") },
-                    enabled = file.link.isNotBlank(),
-                    leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
-                    onClick = {
-                        menu = false
-                        clipboard.setText(AnnotatedString(file.link))
-                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Share link") },
-                    enabled = file.link.isNotBlank(),
-                    leadingIcon = { Icon(Icons.Filled.Share, null) },
-                    onClick = {
-                        menu = false
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, file.link)
-                        }
-                        context.startActivity(Intent.createChooser(send, "Share link"))
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Remove") },
-                    leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                    onClick = { menu = false; onRemove() }
-                )
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DZ.Navy.copy(alpha = 0.3f))
+        if (done.isEmpty() && links.isEmpty()) {
+            EmptyState("No shared content yet.", "Files and links from this session will appear here.")
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                done.take(3).forEach { file ->
+                    FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+                }
+                links.take(3 - minOf(3, done.size)).forEach { link ->
+                    LinkCard(link, onRemove = { onRemoveLink(link) })
+                }
             }
         }
     }
 }
 
 // =====================================================================
-// QR page: QR code generated from the server link
+// QR code drawn from the link
 // =====================================================================
 @Composable
 fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Black) {
@@ -894,230 +837,384 @@ fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Bla
     }
 }
 
+// =====================================================================
+// File and link cards (used on Home, Upload and Shared)
+// =====================================================================
 @Composable
-fun QrScreen(link: String, serverOn: Boolean, onBack: () -> Unit) {
+private fun FileTypeIcon(name: String) {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    when (ext) {
+        "pdf" -> Icon(Icons.Filled.PictureAsPdf, null, tint = DZ.Red, modifier = Modifier.size(44.dp))
+        "png", "jpg", "jpeg", "gif", "webp", "heic" -> Box(
+            Modifier.size(52.dp, 40.dp).background(Color(0xFF6DB8F8), RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.Image, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        "mp4", "mkv", "mov", "avi", "webm" -> Box(
+            Modifier.size(52.dp, 40.dp).background(Color(0xFF6E8CB5), RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.Movie, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        else -> Icon(Icons.Filled.Description, null, tint = DZ.Blue, modifier = Modifier.size(44.dp))
+    }
+}
+
+@Composable
+private fun ItemMenu(text: String, onRemove: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More", tint = DZ.Navy) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Copy link") },
+                enabled = text.isNotBlank(),
+                leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                onClick = {
+                    open = false
+                    clipboard.setText(AnnotatedString(text))
+                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Share link") },
+                enabled = text.isNotBlank(),
+                leadingIcon = { Icon(Icons.Filled.Share, null) },
+                onClick = {
+                    open = false
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    context.startActivity(Intent.createChooser(send, "Share link"))
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Remove") },
+                leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                onClick = { open = false; onRemove() }
+            )
+        }
+    }
+}
+
+@Composable
+fun FileCard(file: SharedFile, onDownload: () -> Unit, onRemove: () -> Unit) {
+    val uploading = file.progress < 1f
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.85f), shape)
+            .border(1.dp, DZ.Blue.copy(alpha = 0.25f), shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FileTypeIcon(file.name)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                file.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(file.sizeLabel, fontSize = 11.sp, color = DZ.Navy)
+            if (uploading) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProgressBar(file.progress, Modifier.weight(1f))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${(file.progress * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DZ.Navy)
+                }
+            }
+        }
+        if (uploading) {
+            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "Cancel upload", tint = Color.Black) }
+        } else {
+            IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, "Download", tint = DZ.Blue) }
+            ItemMenu(file.link, onRemove)
+        }
+    }
+}
+
+@Composable
+fun LinkCard(link: SharedLink, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(14.dp)
+    val openLink = {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(link.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            Toast.makeText(context, "Can't open this link", Toast.LENGTH_SHORT).show()
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.85f), shape)
+            .border(1.dp, DZ.Blue.copy(alpha = 0.25f), shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Link, null, tint = DZ.Blue, modifier = Modifier.size(32.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                link.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                link.url, fontSize = 11.sp, color = DZ.BlueDark, textDecoration = TextDecoration.Underline,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = { openLink() }) { Icon(Icons.Filled.OpenInNew, "Open link", tint = DZ.Blue) }
+        ItemMenu(link.url, onRemove)
+    }
+}
+
+// =====================================================================
+// Upload (files and links)
+// =====================================================================
+@Composable
+fun UploadScreen(
+    files: List<SharedFile>,
+    links: List<SharedLink>,
+    onPicked: (List<Uri>) -> Unit,
+    onRemoveFile: (SharedFile) -> Unit,
+    onAddLink: (String, String) -> Unit,
+    onRemoveLink: (SharedLink) -> Unit,
+    onDownload: (SharedFile) -> Unit
+) {
+    var mode by rememberSaveable { mutableStateOf(0) }   // 0 = files, 1 = links
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        onPicked(uris)
+    }
+    val uploading = files.filter { it.progress < 1f }
+    val uploaded = files.filter { it.progress >= 1f }
+
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(Modifier.fillMaxWidth()) {
-            TextButton(onClick = onBack) { Text("← Back", color = DZ.Navy) }
-        }
-        Logo()
-        Text(
-            "SCAN TO JOIN", fontSize = 26.sp, fontWeight = FontWeight.Black,
-            fontFamily = titleFont, color = DZ.Navy
-        )
-        Text(
-            "Connect to the same Wi-Fi, then scan this code",
-            fontSize = 13.sp, textAlign = TextAlign.Center
+        PageTitle("Upload Files and Links", "Add files or links to share with connected devices.")
+        Segmented(
+            listOf("Upload Files" to Icons.Filled.Description, "Upload Links" to Icons.Filled.Link),
+            selected = mode, onSelect = { mode = it }
         )
 
-        if (serverOn) {
-            Box(
-                Modifier
-                    .background(Color.White, RoundedCornerShape(24.dp))
-                    .padding(16.dp)
-            ) {
-                QrCode(link, Modifier.size(260.dp))
-            }
-            Text(
-                link,
-                modifier = Modifier
-                    .background(DZ.Field, RoundedCornerShape(50))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                fontSize = 14.sp
-            )
-        } else {
+        if (mode == 0) {
+            // Drop / choose area
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(DZ.PinkLight, RoundedCornerShape(20.dp))
+                    .background(DZ.Sky, RoundedCornerShape(20.dp))
+                    .dashedBorder(DZ.Blue.copy(alpha = 0.6f), 20.dp)
+                    .clickable { picker.launch("*/*") }
                     .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Filled.WifiOff, null, modifier = Modifier.size(40.dp))
-                Spacer(Modifier.height(8.dp))
+                Icon(Icons.Filled.CloudUpload, null, tint = DZ.Navy, modifier = Modifier.size(52.dp))
+                Text("Tap to Select Files", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = DZ.Navy)
                 Text(
-                    "Your server is off. Go back and tap TURN ON to get your QR code.",
-                    textAlign = TextAlign.Center
+                    "Choose one or more files from your device.",
+                    fontSize = 12.sp, color = DZ.Navy, textAlign = TextAlign.Center
                 )
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { picker.launch("*/*") },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.Filled.Upload, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Choose Files", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            SectionLabel("Uploading (${uploading.size})")
+            uploading.forEach { file ->
+                FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+            }
+            SectionLabel("Uploaded (${uploaded.size})")
+            uploaded.reversed().forEach { file ->
+                FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+            }
+        } else {
+            AddLinkPanel(onAddLink)
+            SectionLabel("Uploaded (${links.size})")
+            links.reversed().forEach { link ->
+                LinkCard(link, onRemove = { onRemoveLink(link) })
             }
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
-// =====================================================================
-// Upload
-// =====================================================================
 @Composable
-fun UploadScreen(files: List<SharedFile>, onPicked: (List<Uri>) -> Unit) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        onPicked(uris)
-    }
-    val blue = Color(0xFF1B4F9C)
+private fun LinkField(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    icon: ImageVector,
+    keyboard: KeyboardType = KeyboardType.Text
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(icon, null, tint = DZ.Blue) },
+        shape = RoundedCornerShape(10.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        colors = fieldColors(),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+fun AddLinkPanel(onAddLink: (String, String) -> Unit) {
+    var url by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Logo()
-
-        // Dashed drop area
-        Box(
-            Modifier
-                .fillMaxWidth(0.7f)
-                .aspectRatio(1f)
-                .drawBehind {
-                    drawRoundRect(
-                        color = DZ.Navy,
-                        cornerRadius = CornerRadius(32.dp.toPx()),
-                        style = Stroke(
-                            width = 4.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(24f, 16f))
-                        )
-                    )
-                }
-                .padding(4.dp)
-                .background(DZ.Field, RoundedCornerShape(30.dp))
-                .clickable { picker.launch("*/*") },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.CloudUpload, null, modifier = Modifier.size(80.dp))
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = blue)) { append("DRAG") }
-                        append(" and ")
-                        withStyle(SpanStyle(color = blue)) { append("DROP") }
-                        append(" files here\nor  click to ")
-                        withStyle(SpanStyle(color = blue)) { append("browse") }
-                    },
-                    fontSize = 11.sp, textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("Support images, documents and more...", fontSize = 9.sp)
-            }
-        }
-
-        // Upload queue
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(DZ.Navy, RoundedCornerShape(28.dp))
-                .padding(16.dp)
-        ) {
-            Text("UPLOADING FILES", color = DZ.Orange, fontWeight = FontWeight.Black, fontFamily = titleFont)
-            Spacer(Modifier.height(10.dp))
-            if (files.isEmpty()) {
-                Text("No files yet. Tap the box above to add some.", color = Color.White, fontSize = 13.sp)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(files.reversed(), key = { it.id }) { UploadRow(it) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun UploadRow(file: SharedFile) {
-    var paused by remember { mutableStateOf(false) } // TODO (backend): pause / resume the upload
-
-    Row(
-        Modifier
             .fillMaxWidth()
-            .background(Color.White, RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .border(2.dp, DZ.Blue, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            Modifier
-                .size(52.dp)
-                .background(Color(0xFF4CA6D9), RoundedCornerShape(8.dp))
-                .border(2.dp, DZ.Navy, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.Image, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+        Text("Paste the link (URL):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy)
+        LinkField(url, { url = it }, "https://example.com", Icons.Filled.Link, KeyboardType.Uri)
+        Text("Link Title (Optional):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy)
+        LinkField(title, { title = it }, "e.g. Research Project", Icons.Filled.LocalOffer)
 
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                file.name, fontWeight = FontWeight.Bold, color = DZ.Navy,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Text("File Size: ${file.sizeLabel}", fontSize = 10.sp)
-            Spacer(Modifier.height(6.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFFE3E6E8))
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(file.progress.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .background(
-                            Brush.horizontalGradient(listOf(Color(0xFFB7D68D), Color(0xFF7DB35A)))
-                        )
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        if (file.progress >= 1f) {
-            Icon(Icons.Filled.Check, "Done", tint = DZ.Green)
-        } else {
+        error?.let { Text(it, color = DZ.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
-                onClick = { paused = !paused },
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = DZ.Orange),
-                contentPadding = PaddingValues(horizontal = 16.dp)
-            ) { Text(if (paused) "RESUME" else "PAUSE", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                onClick = { url = ""; title = ""; error = null },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DZ.Sky, contentColor = DZ.Blue),
+                modifier = Modifier.weight(1f).height(46.dp)
+            ) { Text("Clear", fontWeight = FontWeight.Bold) }
+            Button(
+                onClick = {
+                    val u = url.trim()
+                    if (u.isBlank()) {
+                        error = "Please paste a link"
+                    } else {
+                        val full = if (u.startsWith("http://") || u.startsWith("https://")) u else "https://$u"
+                        onAddLink(title.trim(), full)
+                        url = ""
+                        title = ""
+                        error = null
+                    }
+                },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
+                modifier = Modifier.weight(1.4f).height(46.dp)
+            ) {
+                Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add Link", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
 
 // =====================================================================
-// Files tab
+// Shared (Current Session / Saved, Files / Links)
 // =====================================================================
 @Composable
-fun FilesScreen(
+fun SharedScreen(
     files: List<SharedFile>,
-    onRemove: (SharedFile) -> Unit,
-    onDownload: (SharedFile) -> Unit
+    links: List<SharedLink>,
+    savedFiles: List<SharedFile>,
+    savedLinks: List<SharedLink>,
+    onDownload: (SharedFile) -> Unit,
+    onRemoveFile: (SharedFile) -> Unit,
+    onRemoveLink: (SharedLink) -> Unit
 ) {
+    var scope by rememberSaveable { mutableStateOf(0) }   // 0 = current session, 1 = saved
+    var kind by rememberSaveable { mutableStateOf(0) }    // 0 = files, 1 = links
+    val shownFiles = if (scope == 0) files.reversed() else savedFiles
+    val shownLinks = if (scope == 0) links.reversed() else savedLinks
+
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Logo() }
-        SharedFilesCard(
-            files = files.reversed(),
-            limit = null,
-            onViewAll = null,
-            onRemove = onRemove,
-            onDownload = onDownload
-        )
+        PageTitle("Shared Files & Links", "Manage files and links for sharing.")
+        Segmented(listOf("Current Session" to null, "Saved" to null), scope) { scope = it }
+
+        Row(Modifier.fillMaxWidth()) {
+            listOf("Files" to Icons.Filled.Description, "Links" to Icons.Filled.Link).forEachIndexed { i, (label, icon) ->
+                val on = kind == i
+                Column(
+                    Modifier.weight(1f).clickable { kind = i },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, tint = if (on) DZ.Blue else DZ.Navy.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            label, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            color = if (on) DZ.Blue else DZ.Navy.copy(alpha = 0.55f)
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(if (on) DZ.Blue else Color.White.copy(alpha = 0.6f))
+                    )
+                }
+            }
+        }
+
+        if (kind == 0) {
+            if (shownFiles.isEmpty()) {
+                EmptyState(
+                    if (scope == 0) "No files yet." else "Nothing saved yet.",
+                    if (scope == 0) "Files you upload in this session will appear here." else "Saved files will appear here."
+                )
+            } else {
+                shownFiles.forEach { file ->
+                    FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+                }
+            }
+        } else {
+            if (shownLinks.isEmpty()) {
+                EmptyState(
+                    if (scope == 0) "No links yet." else "Nothing saved yet.",
+                    if (scope == 0) "Links you add in this session will appear here." else "Saved links will appear here."
+                )
+            } else {
+                shownLinks.forEach { link ->
+                    LinkCard(link, onRemove = { onRemoveLink(link) })
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
 // =====================================================================
 // Settings
 // =====================================================================
-private enum class SettingsDialog { Password, Port, JoinPassword, ClearFiles, Logout, Team, Help }
+private enum class SettingsDialog { Port, SessionPassword, ClearFiles, Team, Help }
 
 // TODO: put your real names here
 private val teamMembers = listOf(
@@ -1128,15 +1225,11 @@ private val teamMembers = listOf(
 
 @Composable
 fun SettingsScreen(
-    username: String,
-    email: String,
     serverOn: Boolean,
     settings: ServerSettings,
     onSettingsChange: (ServerSettings) -> Unit,
     files: List<SharedFile>,
-    onChangePassword: (String, String) -> Unit,
-    onClearFiles: () -> Unit,
-    onLogout: () -> Unit
+    onClearFiles: () -> Unit
 ) {
     val context = LocalContext.current
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -1150,7 +1243,7 @@ fun SettingsScreen(
         }
     }
     val switchColors = SwitchDefaults.colors(
-        checkedTrackColor = DZ.Green,
+        checkedTrackColor = DZ.Blue,
         checkedThumbColor = Color.White
     )
 
@@ -1158,43 +1251,17 @@ fun SettingsScreen(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Logo() }
-        Text("SETTINGS", fontSize = 26.sp, fontWeight = FontWeight.Black, fontFamily = titleFont, color = DZ.Navy)
-
-        // ---------- Account ----------
-        SettingsCard("Account", Icons.Filled.Person) {
-            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(52.dp).background(DZ.Navy, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        username.take(1).uppercase().ifBlank { "?" },
-                        color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(username.ifBlank { "User" }, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DZ.Navy)
-                    Text(email.ifBlank { "No email added" }, fontSize = 12.sp)
-                }
-            }
-            SettingsRow(Icons.Filled.Lock, "Change password", onClick = { dialog = SettingsDialog.Password })
-            SettingsRow(
-                Icons.Filled.PowerSettingsNew, "Log out",
-                titleColor = DZ.Orange, onClick = { dialog = SettingsDialog.Logout }
-            )
-        }
+        PageTitle("Settings", "Manage your server and storage.")
 
         // ---------- Server ----------
         SettingsCard("Server", Icons.Filled.Wifi) {
             if (serverOn) {
                 Text(
                     "Turn the server off to change the port or password.",
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DZ.Orange,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DZ.Red,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
@@ -1203,30 +1270,11 @@ fun SettingsScreen(
                 enabled = !serverOn, onClick = { dialog = SettingsDialog.Port }
             )
             SettingsRow(
-                Icons.Filled.Lock, "Require password to join", "Joiners must enter a password",
-                enabled = !serverOn,
-                trailing = {
-                    Switch(
-                        checked = settings.requirePassword,
-                        enabled = !serverOn,
-                        colors = switchColors,
-                        onCheckedChange = { on ->
-                            if (on && settings.joinPassword.isBlank()) {
-                                dialog = SettingsDialog.JoinPassword
-                            } else {
-                                onSettingsChange(settings.copy(requirePassword = on))
-                            }
-                        }
-                    )
-                }
+                Icons.Filled.Lock, "Session password",
+                if (settings.sessionPassword.isBlank()) "Required. Tap to set one."
+                else "\u2022\u2022\u2022\u2022\u2022\u2022  Joiners must enter this",
+                enabled = !serverOn, onClick = { dialog = SettingsDialog.SessionPassword }
             )
-            if (settings.requirePassword) {
-                SettingsRow(
-                    Icons.Filled.Edit, "Join password",
-                    if (settings.joinPassword.isBlank()) "Not set" else "\u2022\u2022\u2022\u2022\u2022\u2022",
-                    enabled = !serverOn, onClick = { dialog = SettingsDialog.JoinPassword }
-                )
-            }
             SettingsRow(
                 Icons.Filled.CloudUpload, "Allow joiners to upload", "Let other devices send files to you",
                 trailing = {
@@ -1247,7 +1295,7 @@ fun SettingsScreen(
             )
             SettingsRow(
                 Icons.Filled.Delete, "Clear all shared files",
-                enabled = shared.isNotEmpty(), titleColor = DZ.Orange,
+                enabled = shared.isNotEmpty(), titleColor = DZ.Red,
                 onClick = { dialog = SettingsDialog.ClearFiles }
             )
         }
@@ -1258,29 +1306,23 @@ fun SettingsScreen(
             SettingsRow(Icons.Filled.Groups, "Team", "See who made DropZone", onClick = { dialog = SettingsDialog.Team })
             SettingsRow(Icons.Filled.Link, "Help", "How to share files", onClick = { dialog = SettingsDialog.Help })
         }
+        Spacer(Modifier.height(8.dp))
     }
 
     // ---------- Dialogs ----------
     when (dialog) {
-        SettingsDialog.Password -> PasswordDialog(
-            onDismiss = { dialog = null },
-            onConfirm = { old, new ->
-                onChangePassword(old, new)
-                dialog = null
-                Toast.makeText(context, "Password changed", Toast.LENGTH_SHORT).show()
-            }
-        )
         SettingsDialog.Port -> PortDialog(
             current = settings.port,
             onDismiss = { dialog = null },
             onConfirm = { onSettingsChange(settings.copy(port = it)); dialog = null }
         )
-        SettingsDialog.JoinPassword -> JoinPasswordDialog(
-            current = settings.joinPassword,
+        SettingsDialog.SessionPassword -> SessionPasswordDialog(
+            current = settings.sessionPassword,
             onDismiss = { dialog = null },
             onConfirm = {
-                onSettingsChange(settings.copy(requirePassword = true, joinPassword = it))
+                onSettingsChange(settings.copy(sessionPassword = it))
                 dialog = null
+                Toast.makeText(context, "Session password saved", Toast.LENGTH_SHORT).show()
             }
         )
         SettingsDialog.ClearFiles -> ConfirmDialog(
@@ -1288,13 +1330,6 @@ fun SettingsScreen(
             message = "This removes ${shared.size} ${if (shared.size == 1) "file" else "files"} from your shared list.",
             confirmText = "Clear",
             onConfirm = { onClearFiles(); dialog = null },
-            onDismiss = { dialog = null }
-        )
-        SettingsDialog.Logout -> ConfirmDialog(
-            title = "Log out?",
-            message = if (serverOn) "Your server will be turned off." else "You will return to the login screen.",
-            confirmText = "Log out",
-            onConfirm = { dialog = null; onLogout() },
             onDismiss = { dialog = null }
         )
         SettingsDialog.Team -> InfoDialog(
@@ -1305,10 +1340,10 @@ fun SettingsScreen(
         SettingsDialog.Help -> InfoDialog(
             title = "How to share files",
             lines = listOf(
-                "1. Add files in the Upload tab.",
-                "2. Turn the server ON in the Home tab.",
-                "3. Share the link or QR code with other devices.",
-                "4. They open it on the same Wi-Fi to download your files."
+                "1. Add files or links in the Upload tab.",
+                "2. Turn the server ON in the Home tab and set a session password.",
+                "3. Share the link or QR code, and the password, with other devices.",
+                "4. They open it on the same Wi-Fi and enter the password to see your files."
             ),
             onDismiss = { dialog = null }
         )
@@ -1318,18 +1353,20 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .background(DZ.Panel, RoundedCornerShape(20.dp))
-            .padding(12.dp)
+            .background(Color.White.copy(alpha = 0.9f), shape)
+            .border(1.dp, Color.White, shape)
+            .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = DZ.Navy, modifier = Modifier.size(28.dp))
+            Icon(icon, null, tint = DZ.Blue, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(10.dp))
-            Text(title, fontWeight = FontWeight.Bold, color = DZ.Navy)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = DZ.Navy)
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DZ.Navy)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DZ.Blue.copy(alpha = 0.25f))
         content()
     }
 }
@@ -1347,82 +1384,23 @@ private fun SettingsRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
             .then(if (onClick != null && enabled) Modifier.clickable { onClick() } else Modifier)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = titleColor, modifier = Modifier.size(24.dp))
+        val tone = if (enabled) 1f else 0.45f
+        Icon(icon, null, tint = titleColor.copy(alpha = tone), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = titleColor)
-            if (subtitle != null) Text(subtitle, fontSize = 11.sp)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = titleColor.copy(alpha = tone))
+            if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = DZ.Navy.copy(alpha = tone))
         }
         if (trailing != null) {
             trailing()
         } else if (onClick != null) {
-            Text("\u203A", fontSize = 22.sp, color = DZ.Navy)
+            Text("\u203A", fontSize = 22.sp, color = DZ.Navy.copy(alpha = tone))
         }
     }
-}
-
-@Composable
-private fun DialogField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    password: Boolean = false,
-    number: Boolean = false
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = when {
-                number -> KeyboardType.Number
-                password -> KeyboardType.Password
-                else -> KeyboardType.Text
-            }
-        ),
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-private fun PasswordDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
-    var old by remember { mutableStateOf("") }
-    var newPass by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = DZ.Beige,
-        title = { Text("Change password", fontWeight = FontWeight.Bold, color = DZ.Navy) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogField("Current password", old, { old = it }, password = true)
-                DialogField("New password", newPass, { newPass = it }, password = true)
-                DialogField("Confirm new password", confirm, { confirm = it }, password = true)
-                error?.let { Text(it, color = DZ.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                error = when {
-                    old.isBlank() || newPass.isBlank() -> "Please fill in all fields"
-                    newPass.length < 6 -> "Password must be at least 6 characters"
-                    newPass != confirm -> "Passwords do not match"
-                    else -> null
-                }
-                if (error == null) onConfirm(old, newPass)
-            }) { Text("Save", color = DZ.Navy, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Slate) } }
-    )
 }
 
 @Composable
@@ -1432,12 +1410,19 @@ private fun PortDialog(current: Int, onDismiss: () -> Unit, onConfirm: (Int) -> 
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DZ.Beige,
+        containerColor = Color.White,
         title = { Text("Server port", fontWeight = FontWeight.Bold, color = DZ.Navy) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogField("Port (1024 - 65535)", text, { text = it.filter(Char::isDigit).take(5) }, number = true)
-                error?.let { Text(it, color = DZ.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.filter(Char::isDigit).take(5) },
+                    label = { Text("Port (1024 - 65535)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                error?.let { Text(it, color = DZ.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
         },
         confirmButton = {
@@ -1448,34 +1433,65 @@ private fun PortDialog(current: Int, onDismiss: () -> Unit, onConfirm: (Int) -> 
                 } else {
                     onConfirm(port)
                 }
-            }) { Text("Save", color = DZ.Navy, fontWeight = FontWeight.Bold) }
+            }) { Text("Save", color = DZ.Blue, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Slate) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Navy) } }
     )
 }
 
 @Composable
-private fun JoinPasswordDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun SessionPasswordDialog(
+    current: String,
+    intro: String? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
     var text by remember { mutableStateOf(current) }
+    var show by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DZ.Beige,
-        title = { Text("Join password", fontWeight = FontWeight.Bold, color = DZ.Navy) },
+        containerColor = Color.White,
+        title = { Text("Session password", fontWeight = FontWeight.Bold, color = DZ.Navy) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Devices must enter this to open your link.", fontSize = 12.sp)
-                DialogField("Password", text, { text = it }, password = true)
-                error?.let { Text(it, color = DZ.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Text(
+                    intro ?: "Joiners must enter this password to open your files and links.",
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        if (show) "Hide" else "Show",
+                        color = DZ.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        modifier = Modifier.clickable { show = !show }
+                    )
+                    Text(
+                        "Generate",
+                        color = DZ.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        modifier = Modifier.clickable {
+                            text = (100000..999999).random().toString()
+                            show = true
+                        }
+                    )
+                }
+                error?.let { Text(it, color = DZ.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 if (text.length < 4) error = "Use at least 4 characters" else onConfirm(text)
-            }) { Text("Save", color = DZ.Navy, fontWeight = FontWeight.Bold) }
+            }) { Text("Save", color = DZ.Blue, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Slate) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Navy) } }
     )
 }
 
@@ -1489,13 +1505,13 @@ private fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DZ.Beige,
+        containerColor = Color.White,
         title = { Text(title, fontWeight = FontWeight.Bold, color = DZ.Navy) },
         text = { Text(message) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirmText, color = DZ.Orange, fontWeight = FontWeight.Bold) }
+            TextButton(onClick = onConfirm) { Text(confirmText, color = DZ.Red, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Slate) } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Navy) } }
     )
 }
 
@@ -1503,13 +1519,13 @@ private fun ConfirmDialog(
 private fun InfoDialog(title: String, lines: List<String>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DZ.Beige,
+        containerColor = Color.White,
         title = { Text(title, fontWeight = FontWeight.Bold, color = DZ.Navy) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 lines.forEach { Text(it, fontSize = 14.sp) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = DZ.Navy, fontWeight = FontWeight.Bold) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = DZ.Blue, fontWeight = FontWeight.Bold) } }
     )
 }
