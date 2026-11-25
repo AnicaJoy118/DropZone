@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.dropzone.backend.DropZoneServer
 import com.example.dropzone.backend.SessionManager
 import com.example.dropzone.backend.FileManager
+import com.example.dropzone.backend.LinkManager
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -18,6 +19,7 @@ class MainActivity : AppCompatActivity() {
     private var server: DropZoneServer? = null
     private val sessionManager = SessionManager()
     private lateinit var fileManager: FileManager
+    private val linkManager = LinkManager()
     private lateinit var etSessionName: EditText
     private lateinit var etSessionPassword: EditText
     private lateinit var tvServerStatus: TextView
@@ -74,7 +76,8 @@ class MainActivity : AppCompatActivity() {
         val newServer = DropZoneServer(
             8080,
             sessionManager,
-            fileManager
+            fileManager,
+            linkManager
         )
 
         try {

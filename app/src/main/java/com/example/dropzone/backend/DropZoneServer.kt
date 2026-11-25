@@ -10,7 +10,8 @@ import java.net.URLEncoder
 class DropZoneServer(
     port: Int = 8080,
     private val sessionManager: SessionManager,
-    private val fileManager: FileManager
+    private val fileManager: FileManager,
+    private val linkManager: LinkManager
 ) : NanoHTTPD(port) {
 
     private val payloadTooLargeStatus =
@@ -74,6 +75,18 @@ class DropZoneServer(
                 Regex("^/api/files/[^/]+/download$")
             ) && session.method == Method.GET -> {
                 handleDownload(session)
+            }
+
+            // Link listing endpoint
+            session.uri == "/api/links" &&
+                    session.method == Method.GET -> {
+                handleGetLinks(session)
+            }
+
+            // Link sharing endpoint
+            session.uri == "/api/links" &&
+                    session.method == Method.POST -> {
+                handleShareLink(session)
             }
 
             else -> {
@@ -401,6 +414,172 @@ class DropZoneServer(
                     "Unable to download file."
                 )
             }
+        }
+    }
+
+    private fun handleGetLinks(session: IHTTPSession): Response {
+        synchronized(sessionManager) {
+            val authError = authenticate(session)
+
+            if (authError != null) {
+                return authError
+            }
+
+            val sessionId = sessionManager.getSessionId()
+                ?: return errorResponse(
+                    Response.Status.CONFLICT,
+                    "No active session."
+                )
+
+            val links = linkManager.getLinks(sessionId)
+            val linksArray = JSONArray()
+
+            links.forEach { link ->
+                linksArray.put(linkToJson(link))
+            }
+
+            val response = JSONObject().apply {
+                put("success", true)
+                put("links", linksArray)
+            }
+
+            return jsonResponse(Response.Status.OK, response)
+        }
+    }
+
+    private fun handleShareLink(session: IHTTPSession): Response {
+
+        val sessionId = synchronized(sessionManager) {
+            val authError = authenticate(session)
+
+            if (authError != null) {
+                return authError
+            }
+
+            sessionManager.getSessionId()
+                ?: return errorResponse(
+                    Response.Status.CONFLICT,
+                    "No active session."
+                )
+        }
+
+        val contentType = session.headers["content-type"]
+            ?.substringBefore(';')
+            ?.trim()
+
+        if (!"application/json".equals(
+                contentType,
+                ignoreCase = true
+            )) {
+            return errorResponse(
+                Response.Status.BAD_REQUEST,
+                "JSON request body is required."
+            )
+        }
+
+        val contentLength =
+            session.headers["content-length"]?.toLongOrNull()
+
+        if (contentLength == null || contentLength <= 0) {
+            return errorResponse(
+                Response.Status.BAD_REQUEST,
+                "Valid content length is required."
+            )
+        }
+
+        if (contentLength > 64L * 1024) {
+            return errorResponse(
+                payloadTooLargeStatus,
+                "Link request is too large."
+            )
+        }
+
+        return try {
+            val body = HashMap<String, String>()
+            session.parseBody(body)
+
+            val request = JSONObject(body["postData"] ?: "{}")
+
+            val title = if (request.isNull("title")) {
+                ""
+            } else {
+                request.opt("title") as? String
+                    ?: return errorResponse(
+                        Response.Status.BAD_REQUEST,
+                        "Title must be a string."
+                    )
+            }
+
+            val url = request.opt("url") as? String
+                ?: return errorResponse(
+                    Response.Status.BAD_REQUEST,
+                    "URL is required and must be a string."
+                )
+
+            synchronized(sessionManager) {
+                val authError = authenticate(session)
+
+                if (authError != null) {
+                    return authError
+                }
+
+                if (sessionManager.getSessionId() != sessionId) {
+                    return errorResponse(
+                        Response.Status.CONFLICT,
+                        "The session has changed."
+                    )
+                }
+
+                val sharedLink = linkManager.saveLink(
+                    title,
+                    url,
+                    sessionId
+                )
+
+                val response = JSONObject().apply {
+                    put("success", true)
+                    put("message", "Link shared successfully.")
+                    put("link", linkToJson(sharedLink))
+                }
+
+                jsonResponse(
+                    Response.Status.CREATED,
+                    response
+                )
+            }
+
+        } catch (e: JSONException) {
+            errorResponse(
+                Response.Status.BAD_REQUEST,
+                "Invalid JSON request."
+            )
+
+        } catch (e: IllegalArgumentException) {
+            errorResponse(
+                Response.Status.BAD_REQUEST,
+                e.message ?: "Invalid link."
+            )
+
+        } catch (e: NanoHTTPD.ResponseException) {
+            errorResponse(
+                Response.Status.BAD_REQUEST,
+                "Invalid link request."
+            )
+
+        } catch (e: Exception) {
+            errorResponse(
+                Response.Status.INTERNAL_ERROR,
+                "Unable to share link."
+            )
+        }
+    }
+
+    private fun linkToJson(link: SharedLink): JSONObject {
+        return JSONObject().apply {
+            put("id", link.id)
+            put("title", link.title)
+            put("url", link.url)
+            put("sharedAt", link.sharedAt)
         }
     }
 
