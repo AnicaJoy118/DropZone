@@ -11,7 +11,8 @@ class DropZoneServer(
     port: Int = 8080,
     private val sessionManager: SessionManager,
     private val fileManager: FileManager,
-    private val linkManager: LinkManager
+    private val linkManager: LinkManager,
+    private val websiteManager: WebsiteManager
 ) : NanoHTTPD(port) {
 
     private val payloadTooLargeStatus =
@@ -28,14 +29,6 @@ class DropZoneServer(
 
     override fun serve(session: IHTTPSession): Response {
         return when {
-            session.uri == "/" && session.method == Method.GET -> {
-                newFixedLengthResponse(
-                    Response.Status.OK,
-                    MIME_PLAINTEXT,
-                    "DropZone server is running!"
-                )
-            }
-
             session.uri == "/api/session/join" &&
                     session.method == Method.POST -> {
                 handleJoinSession(session)
@@ -87,6 +80,14 @@ class DropZoneServer(
             session.uri == "/api/links" &&
                     session.method == Method.POST -> {
                 handleShareLink(session)
+            }
+
+            // Serve static website files
+            session.method == Method.GET &&
+                    session.uri != "/api" &&
+                    !session.uri.startsWith("/api/") -> {
+
+                websiteManager.serveWebsite(session.uri)
             }
 
             else -> {

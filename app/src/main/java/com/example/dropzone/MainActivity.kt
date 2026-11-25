@@ -15,6 +15,7 @@ import com.example.dropzone.backend.SessionManager
 import com.example.dropzone.backend.FileManager
 import com.example.dropzone.backend.LinkManager
 import com.example.dropzone.backend.HostManager
+import com.example.dropzone.backend.WebsiteManager
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -25,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fileManager: FileManager
     private lateinit var linkManager: LinkManager
     private lateinit var hostManager: HostManager
+    private lateinit var websiteManager: WebsiteManager
     private lateinit var etSessionName: EditText
     private lateinit var etSessionPassword: EditText
     private lateinit var tvServerStatus: TextView
@@ -91,6 +93,7 @@ class MainActivity : AppCompatActivity() {
             linkManager
         )
 
+        websiteManager = WebsiteManager(applicationContext)
         etSessionName = findViewById(R.id.etSessionName)
         etSessionPassword = findViewById(R.id.etSessionPassword)
         tvServerStatus = findViewById(R.id.tvServerStatus)
@@ -156,7 +159,8 @@ class MainActivity : AppCompatActivity() {
             8080,
             sessionManager,
             fileManager,
-            linkManager
+            linkManager,
+            websiteManager
         )
 
         try {
