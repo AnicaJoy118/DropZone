@@ -3,17 +3,22 @@ package com.example.dropzone
 import android.graphics.Color
 import android.os.Bundle
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.dropzone.backend.DropZoneServer
+import com.example.dropzone.backend.SessionManager
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
 class MainActivity : AppCompatActivity() {
 
     private var server: DropZoneServer? = null
+    private val sessionManager = SessionManager()
 
+    private lateinit var etSessionName: EditText
+    private lateinit var etSessionPassword: EditText
     private lateinit var tvServerStatus: TextView
     private lateinit var tvServerUrl: TextView
     private lateinit var btnStartServer: Button
@@ -23,6 +28,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        etSessionName = findViewById(R.id.etSessionName)
+        etSessionPassword = findViewById(R.id.etSessionPassword)
         tvServerStatus = findViewById(R.id.tvServerStatus)
         tvServerUrl = findViewById(R.id.tvServerUrl)
         btnStartServer = findViewById(R.id.btnStartServer)
@@ -40,7 +47,29 @@ class MainActivity : AppCompatActivity() {
     private fun startServer() {
         if (server != null) return
 
-        val newServer = DropZoneServer(8080)
+        val name = etSessionName.text.toString().trim()
+        val password = etSessionPassword.text.toString()
+
+        if (name.isBlank()) {
+            etSessionName.error = "Session name is required"
+            return
+        }
+
+        if (password.isBlank()) {
+            etSessionPassword.error = "Password is required"
+            return
+        }
+
+        if (!sessionManager.startSession(name, password)) {
+            Toast.makeText(
+                this,
+                "Unable to create session.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        val newServer = DropZoneServer(8080, sessionManager)
 
         try {
             newServer.start()
@@ -57,16 +86,19 @@ class MainActivity : AppCompatActivity() {
                 "Local IP address unavailable"
             }
 
+            etSessionName.isEnabled = false
+            etSessionPassword.isEnabled = false
             btnStartServer.isEnabled = false
             btnStopServer.isEnabled = true
 
             Toast.makeText(
                 this,
-                "Server started successfully!",
+                "Session started successfully!",
                 Toast.LENGTH_SHORT
             ).show()
 
         } catch (e: Exception) {
+            sessionManager.stopSession()
             newServer.stop()
             server = null
 
@@ -79,6 +111,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopServer() {
+        sessionManager.stopSession()
         server?.stop()
         server = null
 
@@ -86,12 +119,14 @@ class MainActivity : AppCompatActivity() {
         tvServerStatus.setTextColor(Color.parseColor("#DC2626"))
         tvServerUrl.text = "Server URL: Not available"
 
+        etSessionName.isEnabled = true
+        etSessionPassword.isEnabled = true
         btnStartServer.isEnabled = true
         btnStopServer.isEnabled = false
 
         Toast.makeText(
             this,
-            "Server stopped.",
+            "Session ended.",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -126,6 +161,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        sessionManager.stopSession()
         server?.stop()
         server = null
         super.onDestroy()

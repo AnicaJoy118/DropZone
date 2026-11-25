@@ -24,6 +24,30 @@
         android:textColor="#64748B"
         android:textSize="16sp" />
 
+    <EditText
+        android:id="@+id/etSessionName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:layout_marginBottom="8dp"
+        android:hint="Session Name"
+        android:inputType="textCapSentences"
+        android:textColor="#334155"
+        android:textColorHint="#64748B"
+        android:singleLine="true" />
+
+    <EditText
+        android:id="@+id/etSessionPassword"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:layout_marginBottom="24dp"
+        android:hint="Session Password"
+        android:inputType="textPassword"
+        android:textColor="#334155"
+        android:textColorHint="#64748B"
+        android:singleLine="true" />
+
     <TextView
         android:id="@+id/tvServerStatus"
         android:layout_width="wrap_content"
