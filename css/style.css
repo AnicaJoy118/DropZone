@@ -98,24 +98,6 @@ a {
     opacity: 1;
 }
 
-.eye-button {
-    width: 42px;
-    height: 42px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: #1B2938;
-    cursor: pointer;
-}
-
-.eye-button svg {
-    width: 32px;
-    height: 32px;
-}
-
 .join-button {
     width: 100%;
     height: 60px;
@@ -506,10 +488,6 @@ a:focus-visible {
         box-shadow: 0 4px 10px rgba(0, 86, 184, 0.20);
     }
 
-    .eye-button:hover {
-        background: rgba(104, 111, 126, 0.12);
-    }
-
     .sidebar-link:not(.active):hover,
     .drawer-link:not(.active):hover {
         background: rgba(0, 99, 205, 0.18);
@@ -880,16 +858,6 @@ a:focus-visible {
 
     .password-input {
         font-size: 14px;
-    }
-
-    .eye-button {
-        width: 28px;
-        height: 28px;
-    }
-
-    .eye-button svg {
-        width: 24px;
-        height: 24px;
     }
 
     .join-button {
@@ -1462,33 +1430,9 @@ a:focus-visible {
     flex-shrink: 0;
 }
 
-.more-button {
-    width: 30px;
-    height: 46px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: none;
-    border-radius: 10px;
-    background: transparent;
-    color: #111827;
-    cursor: pointer;
-}
-
-.more-button svg {
-    width: 28px;
-    height: 28px;
-}
-
 @media (hover: hover) {
     .download-button:hover {
         background: #CFE3F7;
-        filter: none;
-    }
-
-    .more-button:hover {
-        background: rgba(0, 74, 173, 0.10);
         filter: none;
     }
 }
@@ -1510,16 +1454,6 @@ a:focus-visible {
     .download-button svg {
         width: 22px;
         height: 22px;
-    }
-
-    .more-button {
-        width: 24px;
-        height: 38px;
-    }
-
-    .more-button svg {
-        width: 23px;
-        height: 23px;
     }
 
     .file-icon {
@@ -1718,7 +1652,7 @@ a:focus-visible {
     box-shadow: 0 5px 10px rgba(0, 0, 0, 0.16);
 }
 
-.sample-file-thumbnail {
+.file-thumbnail {
     width: 66px;
     height: 54px;
     flex-shrink: 0;
@@ -1740,53 +1674,6 @@ a:focus-visible {
     height: 100%;
     display: block;
     object-fit: cover;
-}
-
-.video-thumbnail {
-    border: 1px solid #647C9A;
-    background: linear-gradient(#567BAA 0 20%, #A8C5E8 20% 100%);
-    box-shadow: inset 0 0 0 2px rgba(255,255,255,.25);
-}
-
-.video-thumbnail::before {
-    content: "• • •";
-    position: absolute;
-    top: 0;
-    left: 5px;
-    color: #F3D65B;
-    font-size: 10px;
-    letter-spacing: 1px;
-}
-
-.video-play {
-    width: 21px;
-    height: 21px;
-    display: grid;
-    place-items: center;
-    padding-left: 2px;
-    border-radius: 50%;
-    background: #FFFFFF;
-    color: #E85D83;
-    font-size: 12px;
-}
-
-.pdf-thumbnail {
-    width: 48px;
-    height: 58px;
-    margin: 0 9px;
-    border-radius: 5px;
-    background: #E53935;
-    clip-path: polygon(0 0, 70% 0, 100% 28%, 100% 100%, 0 100%);
-}
-
-.pdf-thumbnail span {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 15px;
-    height: 16px;
-    background: #F5A5A2;
-    clip-path: polygon(0 0, 100% 100%, 0 100%);
 }
 
 .upload-file-info {
@@ -2098,7 +1985,7 @@ a:focus-visible {
         border-radius: 10px;
     }
 
-    .sample-file-thumbnail {
+    .file-thumbnail {
         width: 48px;
         height: 42px;
     }
@@ -2433,6 +2320,13 @@ a:focus-visible {
     border-radius: 9px;
     background: #E0EFFD;
     color: #004AAD;
+}
+
+.file-preview-thumbnail .file-type-icon {
+    width: 100%;
+    height: 100%;
+    padding: 7px;
+    object-fit: contain;
 }
 
 .file-preview-thumbnail img {
@@ -2781,5 +2675,91 @@ a:focus-visible {
 
     .about-description {
         font-size: 18px;
+    }
+}
+
+
+/* shared file thumbnails */
+
+.file-thumbnail {
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #E0EFFD;
+}
+
+.file-thumbnail img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+}
+
+.image-thumbnail {
+    background: #D8E9DC;
+}
+
+.thumbnail-loading {
+    color: #43845B;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.pdf-thumbnail {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #FDE8E7;
+}
+
+.pdf-thumbnail svg {
+    width: 46px;
+    height: 46px;
+}
+
+.file-thumbnail .file-icon {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+@media screen and (max-width: 900px) {
+    .file-thumbnail {
+        width: 52px;
+        height: 52px;
+    }
+
+    .pdf-thumbnail svg {
+        width: 40px;
+        height: 40px;
+    }
+}
+
+/* custom shared file type icons */
+
+.file-thumbnail .file-type-icon {
+    width: 100%;
+    height: 100%;
+    display: block;
+    padding: 7px;
+    object-fit: contain;
+    border-radius: 0;
+}
+
+@media screen and (max-width: 900px) {
+    .file-thumbnail .file-type-icon {
+        padding: 5px;
     }
 }
