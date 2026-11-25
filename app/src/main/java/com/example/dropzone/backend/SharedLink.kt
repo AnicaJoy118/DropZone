@@ -5,5 +5,6 @@ data class SharedLink(
     val title: String,
     val url: String,
     val sharedAt: String,
-    val sessionId: String
+    val sessionId: String,
+    val savedId: String = id
 )

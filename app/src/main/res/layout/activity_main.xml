@@ -87,4 +87,29 @@
         android:text="Stop Server"
         android:textColor="#FFFFFF" />
 
+    <Button
+        android:id="@+id/btnCurrentItems"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="View Current Session" />
+
+    <Button
+        android:id="@+id/btnSavedItems"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="View Saved Items" />
+
+    <Button
+        android:id="@+id/btnShareLocalFile"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Share Local File" />
+
+    <Button
+        android:id="@+id/btnShareLocalLink"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Share Local Link" />
+
 </LinearLayout>

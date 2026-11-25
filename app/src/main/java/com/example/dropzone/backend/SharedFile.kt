@@ -7,7 +7,8 @@ data class SharedFile(
     val mimeType: String,
     val uploadedAt: String,
     val sessionId: String,
-    val storagePath: String
+    val storagePath: String,
+    val savedId: String = id
 ) {
     val downloadUrl: String
         get() = "/api/files/$id/download"
