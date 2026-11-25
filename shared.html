@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DropZone | Shared Files & Links</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="shared-page">
+
+    <!-- Desktop header -->
+    <header class="shared-header">
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img
+                src="assets/DropZone Logo Header.png"
+                alt="DropZone - Share Files. Stay Connected"
+                class="header-logo"
+            >
+        </a>
+
+        <div class="connection-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            Connected to Host
+        </div>
+    </header>
+
+    <!-- Mobile header -->
+    <header class="mobile-header">
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img
+                src="assets/DropZone Logo Header.png"
+                alt="DropZone - Share Files. Stay Connected"
+                class="mobile-header-logo"
+            >
+        </a>
+
+        <button
+            class="hamburger-button"
+            type="button"
+            aria-label="Open menu"
+            aria-controls="mobile-drawer"
+            aria-expanded="false"
+        >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 6h18M3 12h18M3 18h18"></path>
+            </svg>
+        </button>
+    </header>
+
+    <!-- Mobile connection status -->
+    <div class="mobile-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        Connected to Host
+    </div>
+
+    <!-- Mobile drawer -->
+    <div class="drawer-overlay" aria-hidden="true"></div>
+
+    <aside class="mobile-drawer" id="mobile-drawer" aria-label="Main navigation">
+        <button class="drawer-close" type="button" aria-label="Close menu">
+            &times;
+        </button>
+
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img
+                src="assets/DropZone Logo Header.png"
+                alt="DropZone - Share Files. Stay Connected"
+                class="drawer-logo"
+            >
+        </a>
+
+        <div class="drawer-divider"></div>
+
+        <nav class="drawer-navigation" aria-label="Mobile navigation">
+            <a href="shared.html" class="drawer-link active" aria-current="page" data-nav="shared">
+                <img src="assets/icon/icon_shared_nav_on.png" alt="" class="nav-icon">
+                <span>Shared</span>
+            </a>
+
+            <a href="upload.html" class="drawer-link" data-nav="upload">
+                <img src="assets/icon/icon_upload_off.png" alt="" class="nav-icon">
+                <span>Upload</span>
+            </a>
+
+            <a href="about.html" class="drawer-link" data-nav="about">
+                <img src="assets/icon/icon_about_nav_off.png" alt="" class="nav-icon">
+                <span>About</span>
+            </a>
+        </nav>
+
+        <!-- Mobile drawer footer -->
+        <div class="drawer-footer">
+            <button type="button" class="leave-session-link" data-leave-session>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     class="leave-icon" aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path>
+                    <path d="M15 12H3"></path>
+                    <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                </svg>
+                <span>Leave Session</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main application layout -->
+    <div class="shared-layout">
+
+        <!-- Desktop sidebar -->
+        <aside class="desktop-sidebar">
+            <nav class="sidebar-navigation" aria-label="Main navigation">
+                <a href="shared.html" class="sidebar-link active" aria-current="page" data-nav="shared">
+                    <img src="assets/icon/icon_shared_nav_on.png" alt="" class="nav-icon">
+                    <span>Shared</span>
+                </a>
+
+                <a href="upload.html" class="sidebar-link" data-nav="upload">
+                    <img src="assets/icon/icon_upload_off.png" alt="" class="nav-icon">
+                    <span>Upload</span>
+                </a>
+
+                <a href="about.html" class="sidebar-link" data-nav="about">
+                    <img src="assets/icon/icon_about_nav_off.png" alt="" class="nav-icon">
+                    <span>About</span>
+                </a>
+            </nav>
+
+            <!-- Desktop sidebar footer -->
+            <div class="sidebar-footer">
+                <button type="button" class="leave-session-link" data-leave-session>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                         class="leave-icon" aria-hidden="true">
+                        <path d="M10 17l5-5-5-5"></path>
+                        <path d="M15 12H3"></path>
+                        <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                    </svg>
+                    <span>Leave Session</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main content -->
+        <main class="shared-content">
+            <div class="content-heading">
+                <div>
+                    <h1>Shared Files &amp; Links</h1>
+                    <p>View and download files or open shared links.</p>
+                </div>
+
+            </div>
+
+            <!-- Files and links tabs -->
+            <div class="content-tabs" role="tablist" aria-label="Shared content type">
+                <button
+                    class="tab-button active"
+                    type="button"
+                    role="tab"
+                    aria-selected="true"
+                    data-tab="files"
+                >
+                    <img src="assets/icon/icon_files_on.png" alt="" class="tab-icon">
+                    <span>Files</span>
+                </button>
+
+                <button
+                    class="tab-button"
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    data-tab="links"
+                >
+                    <img src="assets/icon/icon_link_off.png" alt="" class="tab-icon">
+                    <span>Links</span>
+                </button>
+            </div>
+
+            <!-- Shared files -->
+            <section class="shared-items" id="sharedFiles" aria-label="Shared files">
+                <article class="shared-card">
+                    <div class="file-icon pdf-icon" aria-hidden="true">PDF</div>
+                    <div class="file-details">
+                        <h3>Lecture Notes.pdf</h3>
+                        <p>2.5 MB · PDF Document</p>
+                    </div>
+                    <div class="file-actions">
+                        <button class="download-button" type="button" aria-label="Download Lecture Notes.pdf">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 3v12"></path>
+                                <path d="m7 10 5 5 5-5"></path>
+                                <path d="M4 17v3h16v-3"></path>
+                            </svg>
+                            <span>Download</span>
+                        </button>
+                        <button class="more-button" type="button" aria-label="More options for Lecture Notes.pdf">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1.8"></circle>
+                                <circle cx="12" cy="12" r="1.8"></circle>
+                                <circle cx="12" cy="19" r="1.8"></circle>
+                            </svg>
+                        </button>
+                    </div>
+                </article>
+
+                <article class="shared-card">
+                    <div class="file-icon image-icon" aria-hidden="true">IMG</div>
+                    <div class="file-details">
+                        <h3>Project Image.png</h3>
+                        <p>4.2 MB · PNG Image</p>
+                    </div>
+                    <div class="file-actions">
+                        <button class="download-button" type="button" aria-label="Download Project Image.png">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 3v12"></path>
+                                <path d="m7 10 5 5 5-5"></path>
+                                <path d="M4 17v3h16v-3"></path>
+                            </svg>
+                            <span>Download</span>
+                        </button>
+                        <button class="more-button" type="button" aria-label="More options for Project Image.png">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1.8"></circle>
+                                <circle cx="12" cy="12" r="1.8"></circle>
+                                <circle cx="12" cy="19" r="1.8"></circle>
+                            </svg>
+                        </button>
+                    </div>
+                </article>
+
+                <article class="shared-card">
+                    <div class="file-icon video-icon" aria-hidden="true">VID</div>
+                    <div class="file-details">
+                        <h3>Project Demo.mp4</h3>
+                        <p>500 MB · MP4 Video</p>
+                    </div>
+                    <div class="file-actions">
+                        <button class="download-button" type="button" aria-label="Download Project Demo.mp4">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 3v12"></path>
+                                <path d="m7 10 5 5 5-5"></path>
+                                <path d="M4 17v3h16v-3"></path>
+                            </svg>
+                            <span>Download</span>
+                        </button>
+                        <button class="more-button" type="button" aria-label="More options for Project Demo.mp4">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1.8"></circle>
+                                <circle cx="12" cy="12" r="1.8"></circle>
+                                <circle cx="12" cy="19" r="1.8"></circle>
+                            </svg>
+                        </button>
+                    </div>
+                </article>
+
+                <article class="shared-card">
+                    <div class="file-icon pdf-icon" aria-hidden="true">PDF</div>
+                    <div class="file-details">
+                        <h3>Assignment.pdf</h3>
+                        <p>1.5 MB · PDF Document</p>
+                    </div>
+                    <div class="file-actions">
+                        <button class="download-button" type="button" aria-label="Download Assignment.pdf">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 3v12"></path>
+                                <path d="m7 10 5 5 5-5"></path>
+                                <path d="M4 17v3h16v-3"></path>
+                            </svg>
+                            <span>Download</span>
+                        </button>
+                        <button class="more-button" type="button" aria-label="More options for Assignment.pdf">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1.8"></circle>
+                                <circle cx="12" cy="12" r="1.8"></circle>
+                                <circle cx="12" cy="19" r="1.8"></circle>
+                            </svg>
+                        </button>
+                    </div>
+                </article>
+            </section>
+
+            <!-- Shared links -->
+            <section class="shared-items links-list" id="sharedLinks" aria-label="Shared links" hidden>
+            <article class="shared-card link-card">
+                <img src="assets/icon/icon_link_off.png" alt="" class="link-symbol">
+
+                <div class="file-details link-details">
+                    <h3>Masterpiece Resources</h3>
+                    <a href="https://youtu.be/fNQMQjDkoFk?si=KjWgtEEsJlQToYQc"
+                    target="_blank" rel="noopener noreferrer">
+                        https://youtu.be/fNQMQjDkoFk?si=KjWgtEEsJlQToYQc
+                    </a>
+                </div>
+
+                <a class="upload-link-open"
+                href="https://youtu.be/fNQMQjDkoFk?si=KjWgtEEsJlQToYQc"
+                target="_blank" rel="noopener noreferrer"
+                aria-label="Open Masterpiece Resources">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+                        aria-hidden="true">
+                        <path d="M14 3h7v7"></path>
+                        <path d="M10 14 21 3"></path>
+                        <path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"></path>
+                    </svg>
+                </a>
+            </article>
+
+            <article class="shared-card link-card">
+                <img src="assets/icon/icon_link_off.png" alt="" class="link-symbol">
+
+                <div class="file-details link-details">
+                    <h3>Alphabet</h3>
+                    <a href="https://youtu.be/UL4eQD0hX5Y?si=4taYHoLgzfhQ1LBS"
+                    target="_blank" rel="noopener noreferrer">
+                        https://youtu.be/UL4eQD0hX5Y?si=4taYHoLgzfhQ1LBS
+                    </a>
+                </div>
+
+                <a class="upload-link-open"
+                href="https://youtu.be/UL4eQD0hX5Y?si=4taYHoLgzfhQ1LBS"
+                target="_blank" rel="noopener noreferrer"
+                aria-label="Open Alphabet">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+                        aria-hidden="true">
+                        <path d="M14 3h7v7"></path>
+                        <path d="M10 14 21 3"></path>
+                        <path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"></path>
+                    </svg>
+                </a>
+            </article>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Leave session confirmation -->
+    <div class="confirmation-overlay" id="leaveConfirmation" aria-hidden="true">
+        <section
+            class="confirmation-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirmationTitle"
+            aria-describedby="confirmationMessage"
+        >
+            <div class="confirmation-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path>
+                    <path d="M15 12H3"></path>
+                    <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                </svg>
+            </div>
+
+            <h2 id="confirmationTitle">Leave Session?</h2>
+
+            <p id="confirmationMessage">
+                Are you sure you want to leave this session?
+                You'll be returned to the landing page.
+            </p>
+
+            <div class="confirmation-actions">
+                <button type="button" class="confirm-leave-button" id="confirmLeave">
+                    Yes, Leave Session
+                </button>
+
+                <button type="button" class="cancel-leave-button" id="cancelLeave">
+                    Stay in Session
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <script src="js/shared.js"></script>
+</body>
+</html>

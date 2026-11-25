@@ -1,3 +1,4 @@
+# Android / Gradle
 *.iml
 .gradle
 /local.properties
@@ -18,3 +19,17 @@ local.properties
 /.idea/AndroidProjectSystem.xml
 /.idea/deploymentTargetSelector.xml
 /.idea/deviceManager.xml
+
+# Node dependencies
+node_modules/
+backend/node_modules/
+
+# Uploaded test files
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Environment and system files
+.env
+.env.*
+Thumbs.db
+*.log
