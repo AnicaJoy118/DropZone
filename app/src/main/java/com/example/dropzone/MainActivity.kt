@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.dropzone.backend.DropZoneServer
 import com.example.dropzone.backend.SessionManager
+import com.example.dropzone.backend.FileManager
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -16,7 +17,7 @@ class MainActivity : AppCompatActivity() {
 
     private var server: DropZoneServer? = null
     private val sessionManager = SessionManager()
-
+    private lateinit var fileManager: FileManager
     private lateinit var etSessionName: EditText
     private lateinit var etSessionPassword: EditText
     private lateinit var tvServerStatus: TextView
@@ -28,6 +29,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        fileManager = FileManager(applicationContext)
         etSessionName = findViewById(R.id.etSessionName)
         etSessionPassword = findViewById(R.id.etSessionPassword)
         tvServerStatus = findViewById(R.id.tvServerStatus)
@@ -69,7 +71,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val newServer = DropZoneServer(8080, sessionManager)
+        val newServer = DropZoneServer(
+            8080,
+            sessionManager,
+            fileManager
+        )
 
         try {
             newServer.start()
