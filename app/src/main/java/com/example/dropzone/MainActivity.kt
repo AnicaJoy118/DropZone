@@ -10,23 +10,12 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
-import com.example.dropzone.backend.DropZoneServer
-import com.example.dropzone.backend.SessionManager
-import com.example.dropzone.backend.FileManager
-import com.example.dropzone.backend.LinkManager
-import com.example.dropzone.backend.HostManager
-import com.example.dropzone.backend.WebsiteManager
-import java.net.Inet4Address
-import java.net.NetworkInterface
+
+import com.example.dropzone.backend.DropZoneBackend
 
 class MainActivity : AppCompatActivity() {
 
-    private var server: DropZoneServer? = null
-    private val sessionManager = SessionManager()
-    private lateinit var fileManager: FileManager
-    private lateinit var linkManager: LinkManager
-    private lateinit var hostManager: HostManager
-    private lateinit var websiteManager: WebsiteManager
+    private lateinit var backend: DropZoneBackend
     private lateinit var etSessionName: EditText
     private lateinit var etSessionPassword: EditText
     private lateinit var tvServerStatus: TextView
@@ -46,10 +35,7 @@ class MainActivity : AppCompatActivity() {
 
             Thread {
                 try {
-                    val sharedFile = hostManager.shareLocalFile(
-                        applicationContext,
-                        uri
-                    )
+                    val sharedFile = backend.shareLocalFile(uri)
 
                     runOnUiThread {
                         if (!isDestroyed && !isFinishing) {
@@ -84,16 +70,18 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        fileManager = FileManager(applicationContext)
-        linkManager = LinkManager(applicationContext)
+        try {
+            backend = DropZoneBackend(applicationContext)
+        } catch (e: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("Backend initialization failed")
+                .setMessage(e.message ?: "Unable to load saved items.")
+                .setCancelable(false)
+                .setPositiveButton("Close") { _, _ -> finish() }
+                .show()
+            return
+        }
 
-        hostManager = HostManager(
-            sessionManager,
-            fileManager,
-            linkManager
-        )
-
-        websiteManager = WebsiteManager(applicationContext)
         etSessionName = findViewById(R.id.etSessionName)
         etSessionPassword = findViewById(R.id.etSessionPassword)
         tvServerStatus = findViewById(R.id.tvServerStatus)
@@ -131,7 +119,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startServer() {
-        if (server != null) return
+        if (backend.isSessionActive()) return
 
         val name = etSessionName.text.toString().trim()
         val password = etSessionPassword.text.toString()
@@ -146,37 +134,17 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (!hostManager.startSession(name, password)) {
-            Toast.makeText(
-                this,
-                "Unable to create session.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        val newServer = DropZoneServer(
-            8080,
-            sessionManager,
-            fileManager,
-            linkManager,
-            websiteManager
-        )
-
         try {
-            newServer.start()
-            server = newServer
-
-            val ipAddress = getLocalIpAddress()
+            if (!backend.startSession(name, password)) {
+                Toast.makeText(this, "Unable to create session.", Toast.LENGTH_SHORT).show()
+                return
+            }
 
             tvServerStatus.text = "Server Status: Running"
             tvServerStatus.setTextColor(Color.parseColor("#16A34A"))
 
-            tvServerUrl.text = if (ipAddress != null) {
-                "http://$ipAddress:8080"
-            } else {
-                "Local IP address unavailable"
-            }
+            tvServerUrl.text = backend.getServerUrl()
+                ?: "Local IP address unavailable"
 
             etSessionName.isEnabled = false
             etSessionPassword.isEnabled = false
@@ -190,10 +158,6 @@ class MainActivity : AppCompatActivity() {
             ).show()
 
         } catch (e: Exception) {
-            hostManager.stopSession()
-            newServer.stop()
-            server = null
-
             Toast.makeText(
                 this,
                 "Failed to start server: ${e.message}",
@@ -203,9 +167,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopServer() {
-        hostManager.stopSession()
-        server?.stop()
-        server = null
+        try {
+            backend.stopSession()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Failed to stop server: ${e.message}", Toast.LENGTH_LONG).show()
+            if (backend.isSessionActive()) return
+        }
 
         tvServerStatus.text = "Server Status: Stopped"
         tvServerStatus.setTextColor(Color.parseColor("#DC2626"))
@@ -225,8 +192,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCurrentItems() {
 
-        val files = hostManager.getCurrentFiles()
-        val links = hostManager.getCurrentLinks()
+        val files = backend.getCurrentFiles()
+        val links = backend.getCurrentLinks()
 
         val items = files.map {
             "[FILE] ${it.name}"
@@ -252,14 +219,14 @@ class MainActivity : AppCompatActivity() {
                     val file = files[position]
 
                     showRemoveDialog(file.name) {
-                        hostManager.removeFileFromSession(file.id)
+                        backend.removeFileFromSession(file.id)
                     }
 
                 } else {
                     val link = links[position - files.size]
 
                     showRemoveDialog(link.title) {
-                        hostManager.removeLinkFromSession(link.id)
+                        backend.removeLinkFromSession(link.id)
                     }
                 }
             }
@@ -290,8 +257,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSavedItems() {
 
-        val files = hostManager.getSavedFiles()
-        val links = hostManager.getSavedLinks()
+        val files = backend.getSavedFiles()
+        val links = backend.getSavedLinks()
 
         val items = files.map {
             "[FILE] ${it.name}"
@@ -319,10 +286,10 @@ class MainActivity : AppCompatActivity() {
                     showSavedItemActions(
                         itemName = file.name,
                         shareAction = {
-                            hostManager.shareSavedFile(file.id) != null
+                            backend.shareSavedFile(file.id) != null
                         },
                         deleteAction = {
-                            hostManager.deleteSavedFile(file.id)
+                            backend.deleteSavedFile(file.id)
                         }
                     )
 
@@ -332,10 +299,10 @@ class MainActivity : AppCompatActivity() {
                     showSavedItemActions(
                         itemName = link.title,
                         shareAction = {
-                            hostManager.shareSavedLink(link.id) != null
+                            backend.shareSavedLink(link.id) != null
                         },
                         deleteAction = {
-                            hostManager.deleteSavedLink(link.id)
+                            backend.deleteSavedLink(link.id)
                         }
                     )
                 }
@@ -360,7 +327,7 @@ class MainActivity : AppCompatActivity() {
 
                 when (position) {
                     0 -> {
-                        if (!hostManager.isSessionActive()) {
+                        if (!backend.isSessionActive()) {
                             Toast.makeText(
                                 this,
                                 "Start a session first.",
@@ -425,7 +392,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectLocalFile() {
-        if (!hostManager.isSessionActive()) {
+        if (!backend.isSessionActive()) {
             Toast.makeText(
                 this,
                 "Start a session first.",
@@ -439,7 +406,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showShareLinkDialog() {
-        if (!hostManager.isSessionActive()) {
+        if (!backend.isSessionActive()) {
             Toast.makeText(
                 this,
                 "Start a session first.",
@@ -479,50 +446,22 @@ class MainActivity : AppCompatActivity() {
                 val url = urlInput.text.toString()
 
                 performHostAction("Link shared successfully.") {
-                    hostManager.shareLocalLink(title, url) != null
+                    backend.shareLocalLink(title, url) != null
                 }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun getLocalIpAddress(): String? {
-        return try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-
-            while (interfaces.hasMoreElements()) {
-                val networkInterface = interfaces.nextElement()
-
-                if (!networkInterface.isUp ||
-                    networkInterface.isLoopback) continue
-
-                val addresses = networkInterface.inetAddresses
-
-                while (addresses.hasMoreElements()) {
-                    val address = addresses.nextElement()
-
-                    if (address is Inet4Address &&
-                        !address.isLoopbackAddress &&
-                        address.isSiteLocalAddress) {
-                        return address.hostAddress
-                    }
-                }
-            }
-
-            null
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     override fun onDestroy() {
-        if (::hostManager.isInitialized) {
-            hostManager.stopSession()
+        try {
+            if (::backend.isInitialized) {
+                backend.stopSession()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("DropZone", "Backend shutdown failed", e)
+        } finally {
+            super.onDestroy()
         }
-
-        server?.stop()
-        server = null
-
-        super.onDestroy()
     }
 }

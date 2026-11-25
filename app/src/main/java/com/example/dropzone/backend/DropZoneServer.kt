@@ -34,24 +34,6 @@ class DropZoneServer(
                 handleJoinSession(session)
             }
 
-            // Temporary protected endpoint for testing
-            session.uri == "/api/test/auth" &&
-                    session.method == Method.GET -> {
-
-                val authError = authenticate(session)
-
-                if (authError != null) {
-                    authError
-                } else {
-                    val response = JSONObject().apply {
-                        put("success", true)
-                        put("message", "Access granted.")
-                    }
-
-                    jsonResponse(Response.Status.OK, response)
-                }
-            }
-
             session.uri == "/api/files" &&
                     session.method == Method.GET -> {
                 handleGetFiles(session)
