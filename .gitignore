@@ -33,3 +33,6 @@ backend/uploads/*
 .env.*
 Thumbs.db
 *.log
+
+# Root IDE configuration
+/.idea/
