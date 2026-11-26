@@ -1,19 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    tools:context=".MainActivity">
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="24dp"
+    android:background="#F5F7FA">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Hello World!"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:text="DropZone"
+        android:textColor="#2563EB"
+        android:textSize="32sp"
+        android:textStyle="bold" />
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="32dp"
+        android:text="Backend Testing"
+        android:textColor="#64748B"
+        android:textSize="16sp" />
+
+    <EditText
+        android:id="@+id/etSessionName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:layout_marginBottom="8dp"
+        android:hint="Session Name"
+        android:inputType="textCapSentences"
+        android:textColor="#334155"
+        android:textColorHint="#64748B"
+        android:singleLine="true" />
+
+    <EditText
+        android:id="@+id/etSessionPassword"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:layout_marginBottom="24dp"
+        android:hint="Session Password"
+        android:inputType="textPassword"
+        android:textColor="#334155"
+        android:textColorHint="#64748B"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/tvServerStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Server Status: Stopped"
+        android:textColor="#DC2626"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvServerUrl"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="24dp"
+        android:gravity="center"
+        android:text="Server URL: Not available"
+        android:textColor="#334155"
+        android:textIsSelectable="true"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/btnStartServer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:backgroundTint="#2563EB"
+        android:text="Start Server"
+        android:textColor="#FFFFFF" />
+
+    <Button
+        android:id="@+id/btnStopServer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:backgroundTint="#64748B"
+        android:enabled="false"
+        android:text="Stop Server"
+        android:textColor="#FFFFFF" />
+
+    <Button
+        android:id="@+id/btnCurrentItems"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="View Current Session" />
+
+    <Button
+        android:id="@+id/btnSavedItems"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="View Saved Items" />
+
+    <Button
+        android:id="@+id/btnShareLocalFile"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Share Local File" />
+
+    <Button
+        android:id="@+id/btnShareLocalLink"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Share Local Link" />
+
+</LinearLayout>
