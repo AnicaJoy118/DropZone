@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DropZone | Upload Files & Links</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="shared-page upload-page">
+
+    <!-- Desktop header -->
+    <header class="shared-header">
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img src="assets/DropZone Logo Header.png" alt="DropZone - Share Files. Stay Connected" class="header-logo">
+        </a>
+        <div class="connection-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            Connected to Host
+        </div>
+    </header>
+
+    <!-- Mobile header -->
+    <header class="mobile-header">
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img src="assets/DropZone Logo Header.png" alt="DropZone - Share Files. Stay Connected" class="mobile-header-logo">
+        </a>
+        <button class="hamburger-button" type="button" aria-label="Open menu" aria-controls="mobile-drawer" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 6h18M3 12h18M3 18h18"></path>
+            </svg>
+        </button>
+    </header>
+
+    <!-- Mobile connection status -->
+    <div class="mobile-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        Connected to Host
+    </div>
+
+    <!-- Mobile drawer -->
+    <div class="drawer-overlay" aria-hidden="true"></div>
+    <aside class="mobile-drawer" id="mobile-drawer" aria-label="Main navigation">
+        <button class="drawer-close" type="button" aria-label="Close menu">&times;</button>
+        <a href="index.html" class="logo-home" aria-label="Return to DropZone home">
+            <img src="assets/DropZone Logo Header.png" alt="DropZone - Share Files. Stay Connected" class="drawer-logo">
+        </a>
+        <div class="drawer-divider"></div>
+        <nav class="drawer-navigation" aria-label="Mobile navigation">
+            <a href="shared.html" class="drawer-link" data-nav="shared">
+                <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
+                <span>Shared</span>
+            </a>
+            <a href="upload.html" class="drawer-link active" aria-current="page" data-nav="upload">
+                <img src="assets/icon/icon_upload_on.png" alt="" class="nav-icon">
+                <span>Upload</span>
+            </a>
+            <a href="about.html" class="drawer-link" data-nav="about">
+                <img src="assets/icon/icon_about_nav_off.png" alt="" class="nav-icon">
+                <span>About</span>
+            </a>
+        </nav>
+        <div class="drawer-footer">
+            <button type="button" class="leave-session-link" data-leave-session>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="leave-icon" aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path><path d="M15 12H3"></path><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                </svg>
+                <span>Leave Session</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main application layout -->
+    <div class="shared-layout">
+        <aside class="desktop-sidebar">
+            <nav class="sidebar-navigation" aria-label="Main navigation">
+                <a href="shared.html" class="sidebar-link" data-nav="shared">
+                    <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
+                    <span>Shared</span>
+                </a>
+                <a href="upload.html" class="sidebar-link active" aria-current="page" data-nav="upload">
+                    <img src="assets/icon/icon_upload_on.png" alt="" class="nav-icon">
+                    <span>Upload</span>
+                </a>
+                <a href="about.html" class="sidebar-link" data-nav="about">
+                    <img src="assets/icon/icon_about_nav_off.png" alt="" class="nav-icon">
+                    <span>About</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <button type="button" class="leave-session-link" data-leave-session>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="leave-icon" aria-hidden="true">
+                        <path d="M10 17l5-5-5-5"></path><path d="M15 12H3"></path><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                    </svg>
+                    <span>Leave Session</span>
+                </button>
+            </div>
+        </aside>
+
+        <main class="shared-content upload-content">
+            <div class="upload-heading">
+                <h1>Upload Files &amp; Links</h1>
+                <p>Add files or links to share with the host and other connected devices.</p>
+            </div>
+
+            <!-- Upload type buttons -->
+            <div class="content-tabs upload-tabs" role="tablist" aria-label="Upload type">
+                <button class="tab-button active" type="button" role="tab" aria-selected="true" data-upload-tab="files">
+                    <img src="assets/icon/icon_files_on.png" alt="" class="tab-icon">
+                    <span>Upload Files</span>
+                </button>
+                <button class="tab-button" type="button" role="tab" aria-selected="false" data-upload-tab="links">
+                    <img src="assets/icon/icon_link_off.png" alt="" class="tab-icon">
+                    <span>Upload Links</span>
+                </button>
+            </div>
+
+            <!-- Upload files panel -->
+            <section class="upload-panel" id="uploadFilesPanel" role="tabpanel" aria-label="Upload files">
+                <div class="upload-scroll-area">
+                    <div class="dropzone-box">
+                        <svg class="dropzone-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 46H13a10 10 0 0 1-1-20 20 20 0 0 1 39-3 12 12 0 0 1 2 23h-7"></path>
+                            <path d="M32 54V32"></path><path d="m22 42 10-10 10 10"></path>
+                        </svg>
+                        <h2>Drag and drop files here</h2>
+                        <p>or</p>
+                        <input type="file" id="filePicker" multiple hidden>
+                        <button type="button" class="choose-files-button" id="chooseFilesButton">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 16V3"></path><path d="m7 8 5-5 5 5"></path><path d="M4 15v5h16v-5"></path>
+                            </svg>
+                            <span>Choose Files</span>
+                        </button>
+                    </div>
+
+                    <section class="upload-list-section" aria-label="Uploading files">
+                        <h2>Uploading (0)</h2>
+                    </section>
+
+                    <section class="upload-list-section uploaded-section" aria-label="Uploaded files">
+                        <h2>Uploaded (0)</h2>
+                    </section>
+                </div>
+            </section>
+
+            <!-- Upload links panel -->
+            <section class="upload-panel" id="uploadLinksPanel" role="tabpanel" aria-label="Upload links" hidden>
+                <div class="upload-scroll-area">
+                    <form class="link-entry-form" id="linkEntryForm">
+                        <label for="linkUrl">Paste the link (URL):</label>
+                        <div class="upload-input-wrap">
+                            <img src="assets/icon/icon_link_off.png" alt="" class="upload-input-icon">
+                            <input id="linkUrl" type="url" placeholder="https://example.com">
+                        </div>
+
+                        <label for="linkTitle">Link Title (Optional):</label>
+                        <div class="upload-input-wrap">
+                            <img src="assets/icon/icon_upload_title.png" alt="" class="upload-input-icon">
+                            <input id="linkTitle" type="text" placeholder="e.g. Research Project">
+                        </div>
+
+                        <div class="link-form-actions">
+                            <button type="reset" class="clear-link-button">Clear</button>
+                            <button type="button" class="add-link-button" id="addLinkButton">
+                                <span aria-hidden="true">＋</span> Add Link
+                            </button>
+                        </div>
+                    </form>
+
+                    <section class="upload-list-section uploaded-links-section" aria-label="Uploaded links">
+                        <h2>Uploaded (0)</h2>
+                    </section>
+                </div>
+            </section>
+        </main>
+    </div>
+
+
+<!-- File Selection Popup -->
+<div class="file-preview-overlay" id="filePreviewOverlay" aria-hidden="true">
+    <section class="file-preview-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="filePreviewTitle">
+
+        <div class="file-preview-header">
+            <div>
+                <h2 id="filePreviewTitle">Review Selected Files</h2>
+                <p>Check your files before uploading.</p>
+            </div>
+
+            <button type="button"
+                class="file-preview-close"
+                id="closeFilePreview"
+                aria-label="Close file preview">
+                &times;
+            </button>
+        </div>
+
+        <div class="file-preview-list" id="filePreviewList">
+            <!-- Selected file previews will be added here by JavaScript -->
+        </div>
+
+        <div class="file-preview-footer">
+            <button type="button"
+                class="add-more-files-button"
+                id="addMoreFilesButton">
+                + Add More Files
+            </button>
+
+            <div class="file-preview-actions">
+                <button type="button"
+                    class="cancel-file-preview-button"
+                    id="cancelFilePreview">
+                    Cancel
+                </button>
+
+                <button type="button"
+                    class="confirm-upload-button"
+                    id="confirmUploadButton">
+                    Upload Files
+                </button>
+            </div>
+        </div>
+
+    </section>
+</div>
+
+    <!-- Leave session confirmation -->
+    <div class="confirmation-overlay" id="leaveConfirmation" aria-hidden="true">
+        <section class="confirmation-modal" role="dialog" aria-modal="true" aria-labelledby="confirmationTitle" aria-describedby="confirmationMessage">
+            <div class="confirmation-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path><path d="M15 12H3"></path><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"></path>
+                </svg>
+            </div>
+            <h2 id="confirmationTitle">Leave Session?</h2>
+            <p id="confirmationMessage">Are you sure you want to leave this session? You'll be returned to the landing page.</p>
+            <div class="confirmation-actions">
+                <button type="button" class="confirm-leave-button" id="confirmLeave">Yes, Leave Session</button>
+                <button type="button" class="cancel-leave-button" id="cancelLeave">Stay in Session</button>
+            </div>
+        </section>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/upload.js"></script>
+</body>
+</html>
