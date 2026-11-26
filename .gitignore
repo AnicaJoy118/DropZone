@@ -34,5 +34,5 @@ backend/uploads/*
 Thumbs.db
 *.log
 
-# Root IDE configuration
-/.idea/
+# Android Studio IDE configuration
+.idea/
