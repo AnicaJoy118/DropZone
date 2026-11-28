@@ -1,11 +1,9 @@
-package com.example.draftzone   // <-- must match your project's package
+package com.example.draftzone
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -18,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -43,10 +40,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,9 +47,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -65,13 +56,20 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
 // =====================================================================
-// Colors (new blue design)
+// This file is UI only. It never calls the backend.
+// DropZoneHost.kt fills DropZoneUiState and handles DropZoneActions.
+// =====================================================================
+
+const val DEFAULT_SESSION_NAME = "DropZone Session"
+
+// =====================================================================
+// Colors
 // =====================================================================
 object DZ {
     val Navy = Color(0xFF14284B)       // main text
     val Blue = Color(0xFF1566D2)       // buttons, selected items
     val BlueDark = Color(0xFF0B4FB3)   // headings
-    val BlueSoft = Color(0xFF86B6F0)   // link / connected pills
+    val BlueSoft = Color(0xFF86B6F0)   // link pills
     val Sky = Color(0xFFC9E4FB)        // panels
     val BgTop = Color(0xFF9CC9F2)      // screen background gradient
     val BgBottom = Color(0xFFE0F0FF)
@@ -87,22 +85,53 @@ object DZ {
 }
 
 // =====================================================================
-// Data the UI needs. The backend team fills these in.
+// What the UI shows (DropZoneHost builds these from the backend)
 // =====================================================================
-data class SharedFile(
-    val id: Long,
+data class UiFile(
+    val id: String,
     val name: String,
-    val sizeBytes: Long,     // file size in bytes
-    val progress: Float = 1f, // 0f..1f while uploading, 1f = finished and shared
-    val link: String = ""    // TODO (backend): download link for this file
+    val sizeBytes: Long,
+    val link: String = "",     // full download link, empty when sharing is off
+    val savedId: String = id
 ) {
-    val sizeLabel: String get() = formatSize(sizeBytes)   // e.g. "25.5 MB"
+    val sizeLabel: String get() = formatSize(sizeBytes)
 }
 
-data class SharedLink(
-    val id: Long,
+data class UiLink(
+    val id: String,
     val title: String,
-    val url: String
+    val url: String,
+    val savedId: String = id
+)
+
+data class DropZoneUiState(
+    val serverOn: Boolean = false,
+    val busy: Boolean = false,                 // starting or stopping
+    val serverLink: String? = null,            // null when off or no network address
+    val port: Int = 8080,
+    val sessionName: String = DEFAULT_SESSION_NAME,
+    val sessionPassword: String = "",
+    val connectedDevices: Int? = null,         // null = the backend can't tell, so it's hidden
+    val files: List<UiFile> = emptyList(),     // Current Session
+    val links: List<UiLink> = emptyList(),
+    val savedFiles: List<UiFile> = emptyList(),
+    val savedLinks: List<UiLink> = emptyList()
+)
+
+class DropZoneActions(
+    val onStart: (name: String, password: String) -> Unit = { _, _ -> },
+    val onStop: () -> Unit = {},
+    val onSessionNameChange: (String) -> Unit = {},
+    val onPasswordChange: (String) -> Unit = {},
+    val onFilesPicked: (List<Uri>) -> Unit = {},
+    val onAddLink: (title: String, url: String) -> Unit = { _, _ -> },
+    val onRemoveFile: (UiFile) -> Unit = {},
+    val onRemoveLink: (UiLink) -> Unit = {},
+    val onClearFiles: () -> Unit = {},
+    val onReshareFile: (UiFile) -> Unit = {},
+    val onReshareLink: (UiLink) -> Unit = {},
+    val onDeleteSavedFile: (UiFile) -> Unit = {},
+    val onDeleteSavedLink: (UiLink) -> Unit = {}
 )
 
 fun formatSize(bytes: Long): String = when {
@@ -112,130 +141,66 @@ fun formatSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-// Server options chosen in Settings. TODO (backend): apply these when the server starts.
-data class ServerSettings(
-    val port: Int = 8080,
-    val sessionPassword: String = "",   // required: joiners must enter it to open the files and links
-    val allowUploads: Boolean = true
-)
-
 // =====================================================================
-// Root. Backend hook points are the parameters of DropZoneApp.
+// Root
 // =====================================================================
 enum class AppScreen { Splash, Main }
 
 @Composable
 fun DropZoneApp(
-    // TODO (backend): real address of the hosted server, e.g. "http://192.168.1.8:8080"
-    serverLink: String = "https://192.168.1.8:8080",
-    // TODO (backend): number of devices currently connected
-    connectedDevices: Int = 0,
-    // TODO (backend): start or stop the server. "settings" holds the session password,
-    // the port and the upload permission chosen by the host.
-    onServerToggle: (on: Boolean, settings: ServerSettings) -> Unit = { _, _ -> },
-    // TODO (backend): save / export a file
-    onDownload: (SharedFile) -> Unit = {},
-    // TODO (backend): the host changed the port, session password or upload permission
-    onServerSettingsChange: (ServerSettings) -> Unit = {},
-
-    // ---- Files ----
-    // TODO (backend): the real shared files, with upload progress and links.
-    // Leave it null and the app keeps its own list (demo mode).
-    files: List<SharedFile>? = null,
-    // TODO (backend): the files the user picked on the Upload tab. Upload these.
-    onFilesPicked: (List<Uri>) -> Unit = {},
-    // TODO (backend): the user removed one file (or cancelled its upload)
-    onRemoveFile: (SharedFile) -> Unit = {},
-    // TODO (backend): the user confirmed "Clear all shared files"
-    onClearFiles: () -> Unit = {},
-
-    // ---- Links ----
-    // TODO (backend): the real shared links. Leave it null for demo mode.
-    links: List<SharedLink>? = null,
-    // TODO (backend): the user added a link on the Upload tab
-    onAddLink: (title: String, url: String) -> Unit = { _, _ -> },
-    // TODO (backend): the user removed a link
-    onRemoveLink: (SharedLink) -> Unit = {},
-
-    // ---- Saved tab (Shared tab > Saved) ----
-    // TODO (backend): items saved from earlier sessions
-    savedFiles: List<SharedFile> = emptyList(),
-    savedLinks: List<SharedLink> = emptyList()
+    state: DropZoneUiState = DropZoneUiState(),
+    actions: DropZoneActions = DropZoneActions()
 ) {
-    val context = LocalContext.current
     var screen by rememberSaveable { mutableStateOf(AppScreen.Splash) }
-    var port by rememberSaveable { mutableStateOf(8080) }
-    var sessionPassword by rememberSaveable { mutableStateOf("") }
-    var allowUploads by rememberSaveable { mutableStateOf(true) }
-
-    // Files and links: the backend's lists if given, otherwise local lists (demo mode)
-    val localFiles = remember { mutableStateListOf<SharedFile>() }
-    val localLinks = remember { mutableStateListOf<SharedLink>() }
-    val shownFiles: List<SharedFile> = files ?: localFiles
-    val shownLinks: List<SharedLink> = links ?: localLinks
-    val backendControlsFiles = files != null
-    val backendControlsLinks = links != null
-
-    val settings = ServerSettings(port, sessionPassword, allowUploads)
-    val updateSettings: (ServerSettings) -> Unit = { s ->
-        port = s.port
-        sessionPassword = s.sessionPassword
-        allowUploads = s.allowUploads
-        onServerSettingsChange(s)
-    }
-
     when (screen) {
         AppScreen.Splash -> SplashScreen(onFinished = { screen = AppScreen.Main })
-        AppScreen.Main -> MainScaffold(
-            files = shownFiles,
-            links = shownLinks,
-            savedFiles = savedFiles,
-            savedLinks = savedLinks,
-            onPickFiles = { uris ->
-                onFilesPicked(uris)
-                if (!backendControlsFiles) uris.forEach { localFiles.add(readFileInfo(context, it)) }
-            },
-            onRemoveFile = { file ->
-                onRemoveFile(file)
-                if (!backendControlsFiles) localFiles.remove(file)
-            },
-            onAddLink = { title, url ->
-                onAddLink(title, url)
-                if (!backendControlsLinks) {
-                    localLinks.add(SharedLink(System.nanoTime(), title.ifBlank { url }, url))
-                }
-            },
-            onRemoveLink = { link ->
-                onRemoveLink(link)
-                if (!backendControlsLinks) localLinks.remove(link)
-            },
-            serverLink = serverLink,
-            connectedDevices = connectedDevices,
-            settings = settings,
-            onSettingsChange = updateSettings,
-            onServerToggle = onServerToggle,
-            onDownload = onDownload,
-            onClearFiles = {
-                onClearFiles()
-                if (!backendControlsFiles) localFiles.clear()
-            }
-        )
+        AppScreen.Main -> MainScaffold(state, actions)
     }
 }
 
-private fun readFileInfo(context: Context, uri: Uri): SharedFile {
-    var name = "file"
-    var size = 0L
-    context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-        val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        val s = c.getColumnIndex(OpenableColumns.SIZE)
-        if (c.moveToFirst()) {
-            if (n >= 0) name = c.getString(n)
-            if (s >= 0 && !c.isNull(s)) size = c.getLong(s)
+// =====================================================================
+// Small helpers
+// =====================================================================
+private fun shareText(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, "Share link"))
+}
+
+@Composable
+private fun rememberLinkCopier(): (String) -> Unit {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    return { text ->
+        if (text.isBlank()) {
+            Toast.makeText(context, "Turn on sharing to get a link", Toast.LENGTH_SHORT).show()
+        } else {
+            clipboard.setText(AnnotatedString(text))
+            Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
         }
     }
-    return SharedFile(System.nanoTime(), name, size, 1f)
 }
+
+private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = this.drawBehind {
+    drawRoundRect(
+        color = color,
+        cornerRadius = CornerRadius(radius.toPx()),
+        style = Stroke(
+            width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
+        )
+    )
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White,
+    focusedBorderColor = DZ.Blue,
+    unfocusedBorderColor = DZ.Blue.copy(alpha = 0.3f)
+)
 
 // =====================================================================
 // Shared building blocks
@@ -281,17 +246,6 @@ fun SectionLabel(text: String) {
     Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DZ.Navy)
 }
 
-private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = this.drawBehind {
-    drawRoundRect(
-        color = color,
-        cornerRadius = CornerRadius(radius.toPx()),
-        style = Stroke(
-            width = 1.5.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
-        )
-    )
-}
-
 @Composable
 fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
@@ -324,18 +278,6 @@ fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, onSelect
 }
 
 @Composable
-fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
-    Box(modifier.height(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFD3E4F7))) {
-        Box(
-            Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .background(DZ.Blue)
-        )
-    }
-}
-
-@Composable
 fun CardBox(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(
@@ -358,6 +300,19 @@ fun EmptyState(title: String, body: String) {
         Spacer(Modifier.height(4.dp))
         Text(body, fontSize = 13.sp, color = DZ.Navy, textAlign = TextAlign.Center)
     }
+}
+
+@Composable
+private fun SharePill(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(DZ.Blue)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    )
 }
 
 // =====================================================================
@@ -409,17 +364,6 @@ fun SplashScreen(onFinished: () -> Unit) {
 }
 
 // =====================================================================
-// Text field colors
-// =====================================================================
-@Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Color.White,
-    unfocusedContainerColor = Color.White,
-    focusedBorderColor = DZ.Blue,
-    unfocusedBorderColor = DZ.Blue.copy(alpha = 0.3f)
-)
-
-// =====================================================================
 // Main (header + tabs + bottom bar)
 // =====================================================================
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -430,26 +374,9 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun MainScaffold(
-    files: List<SharedFile>,
-    links: List<SharedLink>,
-    savedFiles: List<SharedFile>,
-    savedLinks: List<SharedLink>,
-    onPickFiles: (List<Uri>) -> Unit,
-    onRemoveFile: (SharedFile) -> Unit,
-    onAddLink: (String, String) -> Unit,
-    onRemoveLink: (SharedLink) -> Unit,
-    serverLink: String,
-    connectedDevices: Int,
-    settings: ServerSettings,
-    onSettingsChange: (ServerSettings) -> Unit,
-    onServerToggle: (Boolean, ServerSettings) -> Unit,
-    onDownload: (SharedFile) -> Unit,
-    onClearFiles: () -> Unit
-) {
+fun MainScaffold(state: DropZoneUiState, actions: DropZoneActions) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    var serverOn by rememberSaveable { mutableStateOf(false) }
-    var askPassword by remember { mutableStateOf(false) }
+    var askSetup by remember { mutableStateOf(false) }
 
     AppBackground {
         Scaffold(
@@ -462,67 +389,39 @@ fun MainScaffold(
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         Tab.Home -> HomeScreen(
-                            serverOn = serverOn,
+                            state = state,
+                            actions = actions,
                             onToggle = { on ->
-                                if (on && settings.sessionPassword.isBlank()) {
+                                if (!on) {
+                                    actions.onStop()
+                                } else if (state.sessionPassword.isBlank()) {
                                     // a session password is required before sharing starts
-                                    askPassword = true
+                                    askSetup = true
                                 } else {
-                                    serverOn = on
-                                    onServerToggle(on, settings)
+                                    actions.onStart(state.sessionName, state.sessionPassword)
                                 }
                             },
-                            link = serverLink,
-                            connected = connectedDevices,
-                            sessionPassword = settings.sessionPassword,
-                            files = files,
-                            links = links,
-                            onViewAll = { tab = Tab.Shared },
-                            onDownload = onDownload,
-                            onRemoveFile = onRemoveFile,
-                            onRemoveLink = onRemoveLink
+                            onViewAll = { tab = Tab.Shared }
                         )
-                        Tab.Upload -> UploadScreen(
-                            files = files,
-                            links = links,
-                            onPicked = onPickFiles,
-                            onRemoveFile = onRemoveFile,
-                            onAddLink = onAddLink,
-                            onRemoveLink = onRemoveLink,
-                            onDownload = onDownload
-                        )
-                        Tab.Shared -> SharedScreen(
-                            files = files,
-                            links = links,
-                            savedFiles = savedFiles,
-                            savedLinks = savedLinks,
-                            onDownload = onDownload,
-                            onRemoveFile = onRemoveFile,
-                            onRemoveLink = onRemoveLink
-                        )
-                        Tab.Settings -> SettingsScreen(
-                            serverOn = serverOn,
-                            settings = settings,
-                            onSettingsChange = onSettingsChange,
-                            files = files,
-                            onClearFiles = onClearFiles
-                        )
+                        Tab.Upload -> UploadScreen(state, actions)
+                        Tab.Shared -> SharedScreen(state, actions)
+                        Tab.Settings -> SettingsScreen(state, actions)
                     }
                 }
             }
         }
 
-        if (askPassword) {
-            SessionPasswordDialog(
-                current = settings.sessionPassword,
+        if (askSetup) {
+            SessionSetupDialog(
+                name = state.sessionName,
+                password = state.sessionPassword,
                 intro = "Set a session password before you start sharing. Joiners must enter it to open your files and links.",
-                onDismiss = { askPassword = false },
-                onConfirm = { password ->
-                    val updated = settings.copy(sessionPassword = password)
-                    onSettingsChange(updated)
-                    askPassword = false
-                    serverOn = true
-                    onServerToggle(true, updated)
+                onDismiss = { askSetup = false },
+                onConfirm = { name, password ->
+                    askSetup = false
+                    actions.onSessionNameChange(name)
+                    actions.onPasswordChange(password)
+                    actions.onStart(name, password)
                 }
             )
         }
@@ -560,17 +459,10 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
 // =====================================================================
 @Composable
 fun HomeScreen(
-    serverOn: Boolean,
+    state: DropZoneUiState,
+    actions: DropZoneActions,
     onToggle: (Boolean) -> Unit,
-    link: String,
-    connected: Int,
-    sessionPassword: String,
-    files: List<SharedFile>,
-    links: List<SharedLink>,
-    onViewAll: () -> Unit,
-    onDownload: (SharedFile) -> Unit,
-    onRemoveFile: (SharedFile) -> Unit,
-    onRemoveLink: (SharedLink) -> Unit
+    onViewAll: () -> Unit
 ) {
     var showQr by remember { mutableStateOf(false) }
 
@@ -581,16 +473,16 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        ServerCard(serverOn, onToggle)
-        QrPanel(serverOn, link, connected, onExpand = { showQr = true })
-        SharedPreviewCard(files, links, onViewAll, onDownload, onRemoveFile, onRemoveLink)
+        ServerCard(state.serverOn, state.busy, state.sessionName, onToggle)
+        QrPanel(state, onExpand = { showQr = true })
+        SharedPreviewCard(state, actions, onViewAll)
     }
 
-    if (showQr) QrDialog(link, serverOn, connected, sessionPassword, onDismiss = { showQr = false })
+    if (showQr) QrDialog(state, onDismiss = { showQr = false })
 }
 
 @Composable
-fun ServerCard(on: Boolean, onToggle: (Boolean) -> Unit) {
+fun ServerCard(on: Boolean, busy: Boolean, sessionName: String, onToggle: (Boolean) -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier
@@ -619,6 +511,13 @@ fun ServerCard(on: Boolean, onToggle: (Boolean) -> Unit) {
                     if (on) "Your server is ready for joiners." else "Start the server to share files and links with others.",
                     fontSize = 12.sp, color = DZ.Navy
                 )
+                if (on) {
+                    Text(
+                        "Session: $sessionName",
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DZ.Navy,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Icon(
                 if (on) Icons.Filled.Wifi else Icons.Filled.WifiOff, null,
@@ -628,13 +527,26 @@ fun ServerCard(on: Boolean, onToggle: (Boolean) -> Unit) {
         }
         Button(
             onClick = { onToggle(!on) },
+            enabled = !busy,
             shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = DZ.Blue,
+                disabledContainerColor = DZ.Blue.copy(alpha = 0.6f),
+                disabledContentColor = Color.White
+            ),
             modifier = Modifier.fillMaxWidth().height(50.dp)
         ) {
-            Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (on) "TURN OFF" else "TURN ON", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            if (busy) {
+                CircularProgressIndicator(
+                    color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("PLEASE WAIT...", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            } else {
+                Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (on) "TURN OFF" else "TURN ON", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
         }
     }
 }
@@ -664,9 +576,9 @@ private fun InfoPill(icon: ImageVector, text: String, onCopy: (() -> Unit)? = nu
 }
 
 @Composable
-fun QrPanel(serverOn: Boolean, link: String, connected: Int, onExpand: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
+fun QrPanel(state: DropZoneUiState, onExpand: () -> Unit) {
+    val copyLink = rememberLinkCopier()
+    val link = state.serverLink
 
     Column(
         Modifier
@@ -677,7 +589,7 @@ fun QrPanel(serverOn: Boolean, link: String, connected: Int, onExpand: () -> Uni
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (serverOn) {
+        if (state.serverOn && link != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -687,11 +599,8 @@ fun QrPanel(serverOn: Boolean, link: String, connected: Int, onExpand: () -> Uni
                 ) { QrCode(link, Modifier.size(96.dp)) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    InfoPill(Icons.Filled.Link, link, onCopy = {
-                        clipboard.setText(AnnotatedString(link))
-                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                    })
-                    InfoPill(Icons.Filled.Groups, "$connected connected")
+                    InfoPill(Icons.Filled.Link, link, onCopy = { copyLink(link) })
+                    state.connectedDevices?.let { InfoPill(Icons.Filled.Groups, "$it connected") }
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -705,6 +614,13 @@ fun QrPanel(serverOn: Boolean, link: String, connected: Int, onExpand: () -> Uni
                     Icon(Icons.Filled.OpenInFull, "Enlarge QR code", tint = DZ.Navy)
                 }
             }
+        } else if (state.serverOn) {
+            // sharing is on, but the phone has no usable Wi-Fi / hotspot address yet
+            Icon(Icons.Filled.WifiOff, null, tint = DZ.Navy, modifier = Modifier.size(64.dp))
+            Text(
+                "Sharing is on, but no network address was found. Connect to Wi-Fi or turn on your hotspot.",
+                fontSize = 14.sp, color = DZ.Navy, textAlign = TextAlign.Center
+            )
         } else {
             Icon(Icons.Filled.QrCodeScanner, null, tint = DZ.Navy, modifier = Modifier.size(84.dp))
             Text(
@@ -716,10 +632,10 @@ fun QrPanel(serverOn: Boolean, link: String, connected: Int, onExpand: () -> Uni
 }
 
 @Composable
-fun QrDialog(link: String, serverOn: Boolean, connected: Int, sessionPassword: String, onDismiss: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
+fun QrDialog(state: DropZoneUiState, onDismiss: () -> Unit) {
+    val copyLink = rememberLinkCopier()
     var reveal by remember { mutableStateOf(false) }
+    val link = state.serverLink
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -733,20 +649,18 @@ fun QrDialog(link: String, serverOn: Boolean, connected: Int, sessionPassword: S
         ) {
             Text("Connect to DropZone", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = DZ.BlueDark)
             Text(
-                "Scan the QR code or use the link below to join this session.",
+                "Scan the QR code or use the link below to join ${state.sessionName}.",
                 fontSize = 12.sp, color = DZ.Navy, textAlign = TextAlign.Center
             )
-            if (serverOn) {
+            if (state.serverOn && link != null) {
                 QrCode(link, Modifier.size(230.dp))
-                InfoPill(Icons.Filled.Link, link, onCopy = {
-                    clipboard.setText(AnnotatedString(link))
-                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                })
+                InfoPill(Icons.Filled.Link, link, onCopy = { copyLink(link) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, tint = DZ.Blue)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Password: " + if (reveal) sessionPassword else "\u2022".repeat(sessionPassword.length.coerceAtLeast(6)),
+                        "Password: " + if (reveal) state.sessionPassword
+                        else "\u2022".repeat(state.sessionPassword.length.coerceAtLeast(6)),
                         fontSize = 14.sp, color = DZ.Navy
                     )
                     Spacer(Modifier.width(10.dp))
@@ -758,30 +672,25 @@ fun QrDialog(link: String, serverOn: Boolean, connected: Int, sessionPassword: S
                 }
             } else {
                 Text(
-                    "Your server is off. Close this and tap TURN ON to get your QR code.",
+                    if (state.serverOn) "No network address found. Connect to Wi-Fi or turn on your hotspot."
+                    else "Your server is off. Close this and tap TURN ON to get your QR code.",
                     fontSize = 14.sp, color = DZ.Navy, textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Groups, null, tint = DZ.Blue)
-                Spacer(Modifier.width(8.dp))
-                Text("$connected connected", fontSize = 15.sp, color = DZ.Navy)
+            state.connectedDevices?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Groups, null, tint = DZ.Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("$it connected", fontSize = 15.sp, color = DZ.Navy)
+                }
             }
         }
     }
 }
 
 @Composable
-fun SharedPreviewCard(
-    files: List<SharedFile>,
-    links: List<SharedLink>,
-    onViewAll: () -> Unit,
-    onDownload: (SharedFile) -> Unit,
-    onRemoveFile: (SharedFile) -> Unit,
-    onRemoveLink: (SharedLink) -> Unit
-) {
-    val done = files.filter { it.progress >= 1f }
+fun SharedPreviewCard(state: DropZoneUiState, actions: DropZoneActions, onViewAll: () -> Unit) {
     CardBox {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Folder, null, tint = DZ.Blue, modifier = Modifier.size(28.dp))
@@ -797,15 +706,15 @@ fun SharedPreviewCard(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DZ.Navy.copy(alpha = 0.3f))
-        if (done.isEmpty() && links.isEmpty()) {
+        if (state.files.isEmpty() && state.links.isEmpty()) {
             EmptyState("No shared content yet.", "Files and links from this session will appear here.")
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                done.take(3).forEach { file ->
-                    FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+                state.files.reversed().take(3).forEach { file ->
+                    FileCard(file, onRemove = { actions.onRemoveFile(file) })
                 }
-                links.take(3 - minOf(3, done.size)).forEach { link ->
-                    LinkCard(link, onRemove = { onRemoveLink(link) })
+                state.links.reversed().take(3 - minOf(3, state.files.size)).forEach { link ->
+                    LinkCard(link, onRemove = { actions.onRemoveLink(link) })
                 }
             }
         }
@@ -813,7 +722,7 @@ fun SharedPreviewCard(
 }
 
 // =====================================================================
-// QR code drawn from the link
+// QR code drawn from the server link
 // =====================================================================
 @Composable
 fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Black) {
@@ -838,7 +747,8 @@ fun QrCode(text: String, modifier: Modifier = Modifier, color: Color = Color.Bla
 }
 
 // =====================================================================
-// File and link cards (used on Home, Upload and Shared)
+// File and link cards (Home, Upload and Shared)
+// "saved = true" is for the Saved tab: Share again + Delete.
 // =====================================================================
 @Composable
 private fun FileTypeIcon(name: String) {
@@ -858,39 +768,34 @@ private fun FileTypeIcon(name: String) {
 }
 
 @Composable
-private fun ItemMenu(text: String, onRemove: () -> Unit) {
+private fun ItemMenu(
+    linkText: String,
+    showLinkActions: Boolean,
+    removeLabel: String,
+    onRemove: () -> Unit
+) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val copyLink = rememberLinkCopier()
 
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More", tint = DZ.Navy) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (showLinkActions) {
+                DropdownMenuItem(
+                    text = { Text("Copy link") },
+                    leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                    onClick = { open = false; copyLink(linkText) }
+                )
+                DropdownMenuItem(
+                    text = { Text("Share link") },
+                    enabled = linkText.isNotBlank(),
+                    leadingIcon = { Icon(Icons.Filled.Share, null) },
+                    onClick = { open = false; shareText(context, linkText) }
+                )
+            }
             DropdownMenuItem(
-                text = { Text("Copy link") },
-                enabled = text.isNotBlank(),
-                leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
-                onClick = {
-                    open = false
-                    clipboard.setText(AnnotatedString(text))
-                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Share link") },
-                enabled = text.isNotBlank(),
-                leadingIcon = { Icon(Icons.Filled.Share, null) },
-                onClick = {
-                    open = false
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }
-                    context.startActivity(Intent.createChooser(send, "Share link"))
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Remove") },
+                text = { Text(removeLabel) },
                 leadingIcon = { Icon(Icons.Filled.Delete, null) },
                 onClick = { open = false; onRemove() }
             )
@@ -899,8 +804,13 @@ private fun ItemMenu(text: String, onRemove: () -> Unit) {
 }
 
 @Composable
-fun FileCard(file: SharedFile, onDownload: () -> Unit, onRemove: () -> Unit) {
-    val uploading = file.progress < 1f
+fun FileCard(
+    file: UiFile,
+    saved: Boolean = false,
+    onRemove: () -> Unit,
+    onReshare: () -> Unit = {}
+) {
+    val copyLink = rememberLinkCopier()
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
@@ -918,26 +828,26 @@ fun FileCard(file: SharedFile, onDownload: () -> Unit, onRemove: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(file.sizeLabel, fontSize = 11.sp, color = DZ.Navy)
-            if (uploading) {
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressBar(file.progress, Modifier.weight(1f))
-                    Spacer(Modifier.width(6.dp))
-                    Text("${(file.progress * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DZ.Navy)
-                }
-            }
         }
-        if (uploading) {
-            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "Cancel upload", tint = Color.Black) }
+        if (saved) {
+            SharePill("Share again", onReshare)
+            ItemMenu("", showLinkActions = false, removeLabel = "Delete", onRemove = onRemove)
         } else {
-            IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, "Download", tint = DZ.Blue) }
-            ItemMenu(file.link, onRemove)
+            IconButton(onClick = { copyLink(file.link) }) {
+                Icon(Icons.Filled.ContentCopy, "Copy link", tint = DZ.Blue)
+            }
+            ItemMenu(file.link, showLinkActions = true, removeLabel = "Remove", onRemove = onRemove)
         }
     }
 }
 
 @Composable
-fun LinkCard(link: SharedLink, onRemove: () -> Unit) {
+fun LinkCard(
+    link: UiLink,
+    saved: Boolean = false,
+    onRemove: () -> Unit,
+    onReshare: () -> Unit = {}
+) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(14.dp)
     val openLink = {
@@ -969,8 +879,13 @@ fun LinkCard(link: SharedLink, onRemove: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = { openLink() }) { Icon(Icons.Filled.OpenInNew, "Open link", tint = DZ.Blue) }
-        ItemMenu(link.url, onRemove)
+        if (saved) {
+            SharePill("Share again", onReshare)
+            ItemMenu("", showLinkActions = false, removeLabel = "Delete", onRemove = onRemove)
+        } else {
+            IconButton(onClick = { openLink() }) { Icon(Icons.Filled.OpenInNew, "Open link", tint = DZ.Blue) }
+            ItemMenu(link.url, showLinkActions = true, removeLabel = "Remove", onRemove = onRemove)
+        }
     }
 }
 
@@ -978,21 +893,11 @@ fun LinkCard(link: SharedLink, onRemove: () -> Unit) {
 // Upload (files and links)
 // =====================================================================
 @Composable
-fun UploadScreen(
-    files: List<SharedFile>,
-    links: List<SharedLink>,
-    onPicked: (List<Uri>) -> Unit,
-    onRemoveFile: (SharedFile) -> Unit,
-    onAddLink: (String, String) -> Unit,
-    onRemoveLink: (SharedLink) -> Unit,
-    onDownload: (SharedFile) -> Unit
-) {
+fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
     var mode by rememberSaveable { mutableStateOf(0) }   // 0 = files, 1 = links
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        onPicked(uris)
+        if (uris.isNotEmpty()) actions.onFilesPicked(uris)
     }
-    val uploading = files.filter { it.progress < 1f }
-    val uploaded = files.filter { it.progress >= 1f }
 
     Column(
         Modifier
@@ -1002,13 +907,30 @@ fun UploadScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         PageTitle("Upload Files and Links", "Add files or links to share with connected devices.")
+
+        if (!state.serverOn) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Info, null, tint = DZ.Blue, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Turn on sharing in the Home tab first, so your files and links can be shared.",
+                    fontSize = 12.sp, color = DZ.Navy
+                )
+            }
+        }
+
         Segmented(
             listOf("Upload Files" to Icons.Filled.Description, "Upload Links" to Icons.Filled.Link),
             selected = mode, onSelect = { mode = it }
         )
 
         if (mode == 0) {
-            // Drop / choose area
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1038,19 +960,15 @@ fun UploadScreen(
                 }
             }
 
-            SectionLabel("Uploading (${uploading.size})")
-            uploading.forEach { file ->
-                FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
-            }
-            SectionLabel("Uploaded (${uploaded.size})")
-            uploaded.reversed().forEach { file ->
-                FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+            SectionLabel("Uploaded (${state.files.size})")
+            state.files.reversed().forEach { file ->
+                FileCard(file, onRemove = { actions.onRemoveFile(file) })
             }
         } else {
-            AddLinkPanel(onAddLink)
-            SectionLabel("Uploaded (${links.size})")
-            links.reversed().forEach { link ->
-                LinkCard(link, onRemove = { onRemoveLink(link) })
+            AddLinkPanel(actions.onAddLink)
+            SectionLabel("Uploaded (${state.links.size})")
+            state.links.reversed().forEach { link ->
+                LinkCard(link, onRemove = { actions.onRemoveLink(link) })
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1135,19 +1053,12 @@ fun AddLinkPanel(onAddLink: (String, String) -> Unit) {
 // Shared (Current Session / Saved, Files / Links)
 // =====================================================================
 @Composable
-fun SharedScreen(
-    files: List<SharedFile>,
-    links: List<SharedLink>,
-    savedFiles: List<SharedFile>,
-    savedLinks: List<SharedLink>,
-    onDownload: (SharedFile) -> Unit,
-    onRemoveFile: (SharedFile) -> Unit,
-    onRemoveLink: (SharedLink) -> Unit
-) {
+fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
     var scope by rememberSaveable { mutableStateOf(0) }   // 0 = current session, 1 = saved
     var kind by rememberSaveable { mutableStateOf(0) }    // 0 = files, 1 = links
-    val shownFiles = if (scope == 0) files.reversed() else savedFiles
-    val shownLinks = if (scope == 0) links.reversed() else savedLinks
+    val saved = scope == 1
+    val shownFiles = if (saved) state.savedFiles else state.files.reversed()
+    val shownLinks = if (saved) state.savedLinks else state.links.reversed()
 
     Column(
         Modifier
@@ -1187,23 +1098,39 @@ fun SharedScreen(
         if (kind == 0) {
             if (shownFiles.isEmpty()) {
                 EmptyState(
-                    if (scope == 0) "No files yet." else "Nothing saved yet.",
-                    if (scope == 0) "Files you upload in this session will appear here." else "Saved files will appear here."
+                    if (saved) "Nothing saved yet." else "No files yet.",
+                    if (saved) "Files from earlier sessions will appear here." else "Files you share in this session will appear here."
                 )
             } else {
                 shownFiles.forEach { file ->
-                    FileCard(file, onDownload = { onDownload(file) }, onRemove = { onRemoveFile(file) })
+                    if (saved) {
+                        FileCard(
+                            file, saved = true,
+                            onRemove = { actions.onDeleteSavedFile(file) },
+                            onReshare = { actions.onReshareFile(file) }
+                        )
+                    } else {
+                        FileCard(file, onRemove = { actions.onRemoveFile(file) })
+                    }
                 }
             }
         } else {
             if (shownLinks.isEmpty()) {
                 EmptyState(
-                    if (scope == 0) "No links yet." else "Nothing saved yet.",
-                    if (scope == 0) "Links you add in this session will appear here." else "Saved links will appear here."
+                    if (saved) "Nothing saved yet." else "No links yet.",
+                    if (saved) "Links from earlier sessions will appear here." else "Links you share in this session will appear here."
                 )
             } else {
                 shownLinks.forEach { link ->
-                    LinkCard(link, onRemove = { onRemoveLink(link) })
+                    if (saved) {
+                        LinkCard(
+                            link, saved = true,
+                            onRemove = { actions.onDeleteSavedLink(link) },
+                            onReshare = { actions.onReshareLink(link) }
+                        )
+                    } else {
+                        LinkCard(link, onRemove = { actions.onRemoveLink(link) })
+                    }
                 }
             }
         }
@@ -1214,7 +1141,7 @@ fun SharedScreen(
 // =====================================================================
 // Settings
 // =====================================================================
-private enum class SettingsDialog { Port, SessionPassword, ClearFiles, Team, Help }
+private enum class SettingsDialog { Session, ClearFiles, Team, Help }
 
 // TODO: put your real names here
 private val teamMembers = listOf(
@@ -1224,17 +1151,10 @@ private val teamMembers = listOf(
 )
 
 @Composable
-fun SettingsScreen(
-    serverOn: Boolean,
-    settings: ServerSettings,
-    onSettingsChange: (ServerSettings) -> Unit,
-    files: List<SharedFile>,
-    onClearFiles: () -> Unit
-) {
+fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
     val context = LocalContext.current
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
-    val shared = files.filter { it.progress >= 1f }
-    val usedBytes = shared.sumOf { it.sizeBytes }
+    val usedBytes = state.files.sumOf { it.sizeBytes }
     val version = remember {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
@@ -1242,10 +1162,6 @@ fun SettingsScreen(
             "1.0"
         }
     }
-    val switchColors = SwitchDefaults.colors(
-        checkedTrackColor = DZ.Blue,
-        checkedThumbColor = Color.White
-    )
 
     Column(
         Modifier
@@ -1254,48 +1170,43 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        PageTitle("Settings", "Manage your server and storage.")
+        PageTitle("Settings", "Manage your session and storage.")
 
-        // ---------- Server ----------
-        SettingsCard("Server", Icons.Filled.Wifi) {
-            if (serverOn) {
+        // ---------- Session ----------
+        SettingsCard("Session", Icons.Filled.Wifi) {
+            if (state.serverOn) {
                 Text(
-                    "Turn the server off to change the port or password.",
+                    "Turn the server off to change the session name or password.",
                     fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DZ.Red,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
             SettingsRow(
-                Icons.Filled.Wifi, "Port", "${settings.port}",
-                enabled = !serverOn, onClick = { dialog = SettingsDialog.Port }
+                Icons.Filled.Edit, "Session name", state.sessionName,
+                enabled = !state.serverOn, onClick = { dialog = SettingsDialog.Session }
             )
             SettingsRow(
                 Icons.Filled.Lock, "Session password",
-                if (settings.sessionPassword.isBlank()) "Required. Tap to set one."
+                if (state.sessionPassword.isBlank()) "Required. Tap to set one."
                 else "\u2022\u2022\u2022\u2022\u2022\u2022  Joiners must enter this",
-                enabled = !serverOn, onClick = { dialog = SettingsDialog.SessionPassword }
+                enabled = !state.serverOn, onClick = { dialog = SettingsDialog.Session }
             )
-            SettingsRow(
-                Icons.Filled.CloudUpload, "Allow joiners to upload", "Let other devices send files to you",
-                trailing = {
-                    Switch(
-                        checked = settings.allowUploads,
-                        colors = switchColors,
-                        onCheckedChange = { onSettingsChange(settings.copy(allowUploads = it)) }
-                    )
-                }
-            )
+            SettingsRow(Icons.Filled.Wifi, "Port", "${state.port} (set by the app)")
         }
 
         // ---------- Storage ----------
         SettingsCard("Storage", Icons.Filled.Storage) {
             SettingsRow(
                 Icons.Filled.Folder, "Space used",
-                "${formatSize(usedBytes)}  \u00B7  ${shared.size} ${if (shared.size == 1) "file" else "files"}"
+                "${formatSize(usedBytes)}  \u00B7  ${state.files.size} ${if (state.files.size == 1) "file" else "files"}"
             )
             SettingsRow(
-                Icons.Filled.Delete, "Clear all shared files",
-                enabled = shared.isNotEmpty(), titleColor = DZ.Red,
+                Icons.Filled.Info, "Saved items",
+                "${state.savedFiles.size} files  \u00B7  ${state.savedLinks.size} links"
+            )
+            SettingsRow(
+                Icons.Filled.Delete, "Remove all shared files",
+                enabled = state.files.isNotEmpty(), titleColor = DZ.Red,
                 onClick = { dialog = SettingsDialog.ClearFiles }
             )
         }
@@ -1309,27 +1220,24 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
     }
 
-    // ---------- Dialogs ----------
     when (dialog) {
-        SettingsDialog.Port -> PortDialog(
-            current = settings.port,
+        SettingsDialog.Session -> SessionSetupDialog(
+            name = state.sessionName,
+            password = state.sessionPassword,
+            intro = null,
             onDismiss = { dialog = null },
-            onConfirm = { onSettingsChange(settings.copy(port = it)); dialog = null }
-        )
-        SettingsDialog.SessionPassword -> SessionPasswordDialog(
-            current = settings.sessionPassword,
-            onDismiss = { dialog = null },
-            onConfirm = {
-                onSettingsChange(settings.copy(sessionPassword = it))
+            onConfirm = { name, password ->
+                actions.onSessionNameChange(name)
+                actions.onPasswordChange(password)
                 dialog = null
-                Toast.makeText(context, "Session password saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Session saved", Toast.LENGTH_SHORT).show()
             }
         )
         SettingsDialog.ClearFiles -> ConfirmDialog(
-            title = "Clear all shared files?",
-            message = "This removes ${shared.size} ${if (shared.size == 1) "file" else "files"} from your shared list.",
-            confirmText = "Clear",
-            onConfirm = { onClearFiles(); dialog = null },
+            title = "Remove all shared files?",
+            message = "This removes ${state.files.size} ${if (state.files.size == 1) "file" else "files"} from the current session.",
+            confirmText = "Remove",
+            onConfirm = { actions.onClearFiles(); dialog = null },
             onDismiss = { dialog = null }
         )
         SettingsDialog.Team -> InfoDialog(
@@ -1340,8 +1248,8 @@ fun SettingsScreen(
         SettingsDialog.Help -> InfoDialog(
             title = "How to share files",
             lines = listOf(
-                "1. Add files or links in the Upload tab.",
-                "2. Turn the server ON in the Home tab and set a session password.",
+                "1. Turn the server ON in the Home tab and set a session password.",
+                "2. Add files or links in the Upload tab.",
                 "3. Share the link or QR code, and the password, with other devices.",
                 "4. They open it on the same Wi-Fi and enter the password to see your files."
             ),
@@ -1378,8 +1286,7 @@ private fun SettingsRow(
     subtitle: String? = null,
     enabled: Boolean = true,
     titleColor: Color = DZ.Navy,
-    onClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null
+    onClick: (() -> Unit)? = null
 ) {
     Row(
         Modifier
@@ -1395,75 +1302,47 @@ private fun SettingsRow(
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = titleColor.copy(alpha = tone))
             if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = DZ.Navy.copy(alpha = tone))
         }
-        if (trailing != null) {
-            trailing()
-        } else if (onClick != null) {
+        if (onClick != null) {
             Text("\u203A", fontSize = 22.sp, color = DZ.Navy.copy(alpha = tone))
         }
     }
 }
 
 @Composable
-private fun PortDialog(current: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
-    var text by remember { mutableStateOf(current.toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = { Text("Server port", fontWeight = FontWeight.Bold, color = DZ.Navy) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.filter(Char::isDigit).take(5) },
-                    label = { Text("Port (1024 - 65535)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                error?.let { Text(it, color = DZ.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val port = text.toIntOrNull()
-                if (port == null || port !in 1024..65535) {
-                    error = "Enter a number from 1024 to 65535"
-                } else {
-                    onConfirm(port)
-                }
-            }) { Text("Save", color = DZ.Blue, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Navy) } }
-    )
-}
-
-@Composable
-private fun SessionPasswordDialog(
-    current: String,
-    intro: String? = null,
+private fun SessionSetupDialog(
+    name: String,
+    password: String,
+    intro: String?,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (name: String, password: String) -> Unit
 ) {
-    var text by remember { mutableStateOf(current) }
+    var nameText by remember { mutableStateOf(if (name == DEFAULT_SESSION_NAME) "" else name) }
+    var passwordText by remember { mutableStateOf(password) }
     var show by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
-        title = { Text("Session password", fontWeight = FontWeight.Bold, color = DZ.Navy) },
+        title = { Text("Session details", fontWeight = FontWeight.Bold, color = DZ.Navy) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    intro ?: "Joiners must enter this password to open your files and links.",
+                    intro ?: "Joiners must enter the password to open your files and links.",
                     fontSize = 12.sp
                 )
                 OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text("Password") },
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                    label = { Text("Session name (optional)") },
+                    placeholder = { Text(DEFAULT_SESSION_NAME) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = passwordText,
+                    onValueChange = { passwordText = it },
+                    label = { Text("Session password") },
                     singleLine = true,
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
@@ -1478,7 +1357,7 @@ private fun SessionPasswordDialog(
                         "Generate",
                         color = DZ.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                         modifier = Modifier.clickable {
-                            text = (100000..999999).random().toString()
+                            passwordText = (100000..999999).random().toString()
                             show = true
                         }
                     )
@@ -1488,7 +1367,11 @@ private fun SessionPasswordDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (text.length < 4) error = "Use at least 4 characters" else onConfirm(text)
+                if (passwordText.length < 4) {
+                    error = "Use at least 4 characters for the password"
+                } else {
+                    onConfirm(nameText.trim().ifBlank { DEFAULT_SESSION_NAME }, passwordText)
+                }
             }) { Text("Save", color = DZ.Blue, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = DZ.Navy) } }

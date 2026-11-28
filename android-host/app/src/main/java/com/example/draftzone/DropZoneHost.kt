@@ -1,0 +1,275 @@
+package com.example.draftzone
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import com.example.draftzone.backend.DropZoneBackend
+import com.example.draftzone.backend.SavedFile as BackendSavedFile
+import com.example.draftzone.backend.SavedLink as BackendSavedLink
+import com.example.draftzone.backend.SharedFile as BackendSharedFile
+import com.example.draftzone.backend.SharedLink as BackendSharedLink
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// =====================================================================
+// The only file that talks to DropZoneBackend.
+// UI.kt just shows DropZoneUiState and calls DropZoneActions.
+// =====================================================================
+
+private const val REFRESH_MS = 1500L   // how often the lists and the server address are re-read
+
+/**
+ * One backend for the whole app process. It survives screen rotation, so the running
+ * server is never lost or started twice when the Activity is recreated.
+ */
+object BackendHolder {
+    @Volatile
+    private var instance: DropZoneBackend? = null
+
+    fun get(context: Context): DropZoneBackend =
+        instance ?: synchronized(this) {
+            instance ?: DropZoneBackend(context.applicationContext).also { instance = it }
+        }
+}
+
+// ---------- backend models -> UI models ----------
+private fun BackendSharedFile.toUi(serverUrl: String?) = UiFile(
+    id = id,
+    name = name,
+    sizeBytes = size,
+    link = if (serverUrl != null) serverUrl + downloadUrl else "",
+    savedId = savedId
+)
+
+private fun BackendSharedLink.toUi() = UiLink(id = id, title = title, url = url, savedId = savedId)
+
+private fun BackendSavedFile.toUi() = UiFile(id = id, name = name, sizeBytes = size, link = "", savedId = id)
+
+private fun BackendSavedLink.toUi() = UiLink(id = id, title = title, url = url, savedId = id)
+
+// ---------- one read of everything the screens need ----------
+private data class Snapshot(
+    val on: Boolean = false,
+    val url: String? = null,
+    val name: String? = null,
+    val files: List<UiFile> = emptyList(),
+    val links: List<UiLink> = emptyList(),
+    val savedFiles: List<UiFile> = emptyList(),
+    val savedLinks: List<UiLink> = emptyList()
+)
+
+private inline fun <T> safe(default: T, block: () -> T): T =
+    try {
+        block()
+    } catch (e: Exception) {
+        default
+    }
+
+private fun readSnapshot(backend: DropZoneBackend): Snapshot {
+    val on = safe(false) { backend.isSessionActive() }
+    val url = safe<String?>(null) { backend.getServerUrl() }
+    return Snapshot(
+        on = on,
+        url = url,
+        name = safe<String?>(null) { backend.getSessionName() },
+        files = safe(emptyList<BackendSharedFile>()) { backend.getCurrentFiles() }.map { it.toUi(url) },
+        links = safe(emptyList<BackendSharedLink>()) { backend.getCurrentLinks() }.map { it.toUi() },
+        savedFiles = safe(emptyList<BackendSavedFile>()) { backend.getSavedFiles() }.map { it.toUi() },
+        savedLinks = safe(emptyList<BackendSavedLink>()) { backend.getSavedLinks() }.map { it.toUi() }
+    )
+}
+
+// =====================================================================
+// Use this in MainActivity:  setContent { DraftzoneTheme { DropZoneHost() } }
+// =====================================================================
+@Composable
+fun DropZoneHost() {
+    val context = LocalContext.current
+    val backend = remember { BackendHolder.get(context) }
+    val scope = rememberCoroutineScope()
+
+    var sessionName by rememberSaveable { mutableStateOf(DEFAULT_SESSION_NAME) }
+    var sessionPassword by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var snapshot by remember { mutableStateOf(Snapshot()) }
+
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    // Re-read the backend (off the main thread) and update the screens only if something changed.
+    val refresh: suspend () -> Unit = {
+        val fresh = withContext(Dispatchers.IO) { readSnapshot(backend) }
+        if (fresh != snapshot) snapshot = fresh
+    }
+
+    // Keeps Current Session, Saved and the server address up to date,
+    // including changes made by joiners from the website.
+    LaunchedEffect(Unit) {
+        while (true) {
+            refresh()
+            delay(REFRESH_MS)
+        }
+    }
+
+    val actions = DropZoneActions(
+        // ---------- server and session ----------
+        onStart = { name, password ->
+            val finalName = name.ifBlank { DEFAULT_SESSION_NAME }
+            sessionName = finalName
+            sessionPassword = password
+            scope.launch {
+                busy = true
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { backend.startSession(finalName, password) }
+                }
+                busy = false
+                result
+                    .onSuccess { started ->
+                        if (!started) {
+                            toast("Couldn't start sharing. Check the session name and password, or turn off the current session first.")
+                        }
+                    }
+                    .onFailure { toast("Couldn't start the server: ${it.message ?: "unknown error"}") }
+                refresh()
+            }
+        },
+        onStop = {
+            scope.launch {
+                busy = true
+                withContext(Dispatchers.IO) { runCatching { backend.stopSession() } }
+                    .onFailure { toast("Couldn't stop the server cleanly: ${it.message ?: "unknown error"}") }
+                busy = false
+                refresh()
+            }
+        },
+        onSessionNameChange = { sessionName = it },
+        onPasswordChange = { sessionPassword = it },
+
+        // ---------- sharing files and links from the host ----------
+        onFilesPicked = { uris ->
+            scope.launch {
+                var failed = 0
+                for (uri in uris) {
+                    val shared = withContext(Dispatchers.IO) {
+                        runCatching { backend.shareLocalFile(uri) }.getOrNull()
+                    }
+                    if (shared == null) failed++
+                }
+                if (failed > 0) {
+                    toast(
+                        if (failed == 1) "Couldn't share 1 file. Make sure sharing is turned on, then try again."
+                        else "Couldn't share $failed files. Make sure sharing is turned on, then try again."
+                    )
+                }
+                refresh()
+            }
+        },
+        onAddLink = { title, url ->
+            scope.launch {
+                val shared = withContext(Dispatchers.IO) {
+                    runCatching { backend.shareLocalLink(title.ifBlank { url }, url) }.getOrNull()
+                }
+                if (shared == null) {
+                    toast("Couldn't add the link. Make sure sharing is turned on, then try again.")
+                }
+                refresh()
+            }
+        },
+
+        // ---------- remove from the current session ----------
+        onRemoveFile = { file ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { backend.removeFileFromSession(file.id) }.getOrDefault(false)
+                }
+                if (!ok) toast("Couldn't remove ${file.name}.")
+                refresh()
+            }
+        },
+        onRemoveLink = { link ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { backend.removeLinkFromSession(link.id) }.getOrDefault(false)
+                }
+                if (!ok) toast("Couldn't remove ${link.title}.")
+                refresh()
+            }
+        },
+        onClearFiles = {
+            val ids = snapshot.files.map { it.id }
+            scope.launch {
+                var failed = 0
+                for (id in ids) {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { backend.removeFileFromSession(id) }.getOrDefault(false)
+                    }
+                    if (!ok) failed++
+                }
+                if (failed > 0) toast("Couldn't remove $failed of ${ids.size} files.")
+                refresh()
+            }
+        },
+
+        // ---------- saved items ----------
+        onReshareFile = { file ->
+            scope.launch {
+                val shared = withContext(Dispatchers.IO) {
+                    runCatching { backend.shareSavedFile(file.savedId) }.getOrNull()
+                }
+                if (shared == null) toast("Couldn't share ${file.name} again.")
+                else toast("Shared again: ${file.name}")
+                refresh()
+            }
+        },
+        onReshareLink = { link ->
+            scope.launch {
+                val shared = withContext(Dispatchers.IO) {
+                    runCatching { backend.shareSavedLink(link.savedId) }.getOrNull()
+                }
+                if (shared == null) toast("Couldn't share ${link.title} again.")
+                else toast("Shared again: ${link.title}")
+                refresh()
+            }
+        },
+        onDeleteSavedFile = { file ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { backend.deleteSavedFile(file.savedId) }.getOrDefault(false)
+                }
+                if (!ok) toast("Couldn't delete ${file.name}.")
+                refresh()
+            }
+        },
+        onDeleteSavedLink = { link ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { backend.deleteSavedLink(link.savedId) }.getOrDefault(false)
+                }
+                if (!ok) toast("Couldn't delete ${link.title}.")
+                refresh()
+            }
+        }
+    )
+
+    DropZoneApp(
+        state = DropZoneUiState(
+            serverOn = snapshot.on,
+            busy = busy,
+            serverLink = snapshot.url,
+            port = DropZoneBackend.SERVER_PORT,
+            sessionName = if (snapshot.on) snapshot.name ?: sessionName else sessionName,
+            sessionPassword = sessionPassword,
+            connectedDevices = null,   // the backend has no device count, so the UI hides it
+            files = snapshot.files,
+            links = snapshot.links,
+            savedFiles = snapshot.savedFiles,
+            savedLinks = snapshot.savedLinks
+        ),
+        actions = actions
+    )
+}
