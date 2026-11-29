@@ -169,14 +169,29 @@ fun DropZoneHost() {
                 refresh()
             }
         },
-        onAddLink = { title, url ->
+        onAddLink = { title, url, onResult ->
             scope.launch {
-                val shared = withContext(Dispatchers.IO) {
-                    runCatching { backend.shareLocalLink(title.ifBlank { url }, url) }.getOrNull()
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        backend.shareLocalLink(title, url)
+                    }
                 }
-                if (shared == null) {
-                    toast("Couldn't add the link. Make sure sharing is turned on, then try again.")
-                }
+
+                val error = result.fold(
+                    onSuccess = { shared ->
+                        if (shared != null) null
+                        else "Make sure sharing is turned on, then try again."
+                    },
+                    onFailure = { exception ->
+                        if (exception is IllegalArgumentException) {
+                            "Please enter a valid HTTP or HTTPS URL."
+                        } else {
+                            "Couldn't add the link. Please try again."
+                        }
+                    }
+                )
+
+                onResult(error)
                 refresh()
             }
         },

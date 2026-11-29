@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import java.net.URI
 
 // =====================================================================
 // This file is UI only. It never calls the backend.
@@ -124,7 +125,13 @@ class DropZoneActions(
     val onSessionNameChange: (String) -> Unit = {},
     val onPasswordChange: (String) -> Unit = {},
     val onFilesPicked: (List<Uri>) -> Unit = {},
-    val onAddLink: (title: String, url: String) -> Unit = { _, _ -> },
+    val onAddLink: (
+        title: String,
+        url: String,
+        onResult: (String?) -> Unit
+    ) -> Unit = { _, _, onResult ->
+        onResult("Link sharing is unavailable.")
+    },
     val onRemoveFile: (UiFile) -> Unit = {},
     val onRemoveLink: (UiLink) -> Unit = {},
     val onClearFiles: () -> Unit = {},
@@ -965,7 +972,10 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 FileCard(file, onRemove = { actions.onRemoveFile(file) })
             }
         } else {
-            AddLinkPanel(actions.onAddLink)
+            AddLinkPanel(
+                enabled = state.serverOn && !state.busy,
+                onAddLink = actions.onAddLink
+            )
             SectionLabel("Uploaded (${state.links.size})")
             state.links.reversed().forEach { link ->
                 LinkCard(link, onRemove = { actions.onRemoveLink(link) })
@@ -996,54 +1006,181 @@ private fun LinkField(
     )
 }
 
+private fun normalizeLinkUrl(input: String): String? {
+    val value = input.trim()
+
+    if (value.isBlank()) return null
+
+    val fullUrl = when {
+        value.startsWith("https://", ignoreCase = true) ->
+            "https://" + value.substring(8)
+
+        value.startsWith("http://", ignoreCase = true) ->
+            "http://" + value.substring(7)
+
+        value.contains("://") -> return null
+
+        else -> "https://$value"
+    }
+
+    return try {
+        val uri = URI(fullUrl)
+
+        if (
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null &&
+            !uri.rawAuthority.endsWith(":") &&
+            (uri.port == -1 || uri.port in 1..65535)
+        ) {
+            fullUrl
+        } else {
+            null
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
 @Composable
-fun AddLinkPanel(onAddLink: (String, String) -> Unit) {
-    var url by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
+fun AddLinkPanel(
+    enabled: Boolean,
+    onAddLink: (String, String, (String?) -> Unit) -> Unit
+) {
+    var url by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var submitting by remember { mutableStateOf(false) }
 
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .background(
+                Color.White.copy(alpha = 0.6f),
+                RoundedCornerShape(16.dp)
+            )
             .border(2.dp, DZ.Blue, RoundedCornerShape(16.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Paste the link (URL):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy)
-        LinkField(url, { url = it }, "https://example.com", Icons.Filled.Link, KeyboardType.Uri)
-        Text("Link Title (Optional):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy)
-        LinkField(title, { title = it }, "e.g. Research Project", Icons.Filled.LocalOffer)
+        Text(
+            "Paste the link (URL):",
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = DZ.Navy
+        )
 
-        error?.let { Text(it, color = DZ.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        LinkField(
+            url,
+            {
+                if (!submitting) {
+                    url = it
+                    error = null
+                }
+            },
+            "https://example.com",
+            Icons.Filled.Link,
+            KeyboardType.Uri
+        )
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = { url = ""; title = ""; error = null },
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DZ.Sky, contentColor = DZ.Blue),
-                modifier = Modifier.weight(1f).height(46.dp)
-            ) { Text("Clear", fontWeight = FontWeight.Bold) }
+        Text(
+            "Link Title (Optional):",
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = DZ.Navy
+        )
+
+        LinkField(
+            title,
+            { if (!submitting) title = it },
+            "e.g. Research Project",
+            Icons.Filled.LocalOffer
+        )
+
+        error?.let {
+            Text(
+                it,
+                color = DZ.Red,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Button(
                 onClick = {
-                    val u = url.trim()
-                    if (u.isBlank()) {
-                        error = "Please paste a link"
+                    url = ""
+                    title = ""
+                    error = null
+                },
+                enabled = !submitting,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DZ.Sky,
+                    contentColor = DZ.Blue
+                ),
+                modifier = Modifier.weight(1f).height(46.dp)
+            ) {
+                Text("Clear", fontWeight = FontWeight.Bold)
+            }
+
+            Button(
+                onClick = {
+                    val normalizedUrl = normalizeLinkUrl(url)
+
+                    if (url.isBlank()) {
+                        error = "Please enter a URL."
+                    } else if (normalizedUrl == null) {
+                        error = "Please enter a valid HTTP or HTTPS URL."
                     } else {
-                        val full = if (u.startsWith("http://") || u.startsWith("https://")) u else "https://$u"
-                        onAddLink(title.trim(), full)
-                        url = ""
-                        title = ""
+                        submitting = true
                         error = null
+
+                        onAddLink(
+                            title.trim(),
+                            normalizedUrl
+                        ) { result ->
+                            submitting = false
+
+                            if (result == null) {
+                                url = ""
+                                title = ""
+                                error = null
+                            } else {
+                                error = result
+                            }
+                        }
                     }
                 },
+                enabled = enabled && !submitting,
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DZ.Blue
+                ),
                 modifier = Modifier.weight(1.4f).height(46.dp)
             ) {
-                Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Add Link", fontWeight = FontWeight.Bold)
+                if (submitting) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Adding...")
+                } else {
+                    Icon(
+                        Icons.Filled.Add,
+                        null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Add Link",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

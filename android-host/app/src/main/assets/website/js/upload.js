@@ -687,49 +687,95 @@ function updateUploadedLinksCount() {
 
 /* Validate link URL */
 
-function isValidHttpUrl(value) {
-    try {
-        const parsedUrl = new URL(value);
+function normalizeLinkUrl(input) {
+    const value = input.trim();
 
-        return ["http:", "https:"].includes(parsedUrl.protocol);
+    if (!value) return null;
+
+    let fullUrl;
+
+    if (/^https:\/\//i.test(value)) {
+        fullUrl = "https://" + value.substring(8);
+    } else if (/^http:\/\//i.test(value)) {
+        fullUrl = "http://" + value.substring(7);
+    } else if (value.includes("://")) {
+        return null;
+    } else {
+        fullUrl = "https://" + value;
+    }
+
+    try {
+        if (/[\s\\]/.test(fullUrl)) return null;
+
+        const authority = fullUrl
+            .split("://")[1]
+            .split(/[/?#]/)[0];
+
+        if (
+            !authority ||
+            authority.endsWith(":") ||
+            authority.includes("@")
+        ) {
+            return null;
+        }
+
+        const parsedUrl = new URL(fullUrl);
+
+        if (
+            !["http:", "https:"].includes(parsedUrl.protocol) ||
+            !parsedUrl.hostname ||
+            parsedUrl.username ||
+            parsedUrl.password ||
+            parsedUrl.port === "0"
+        ) {
+            return null;
+        }
+
+        return fullUrl;
 
     } catch {
-        return false;
+        return null;
     }
 }
 
-
 /* Submit link to the backend */
 
+linkUrlInput.addEventListener("input", () => {
+    linkUrlInput.setCustomValidity("");
+});
+
 addLinkButton.addEventListener("click", async () => {
-    const url = linkUrlInput.value.trim();
+    const rawUrl = linkUrlInput.value.trim();
     const enteredTitle = linkTitleInput.value.trim();
 
-    if (!url) {
-        linkUrlInput.focus();
-        return;
-    }
+    linkUrlInput.setCustomValidity("");
 
-    if (!isValidHttpUrl(url)) {
-        linkUrlInput.focus();
-
+    if (!rawUrl) {
         linkUrlInput.setCustomValidity(
-            "Please enter a valid URL beginning with http:// or https://"
+            "Please enter a URL."
         );
 
+        linkUrlInput.focus();
         linkUrlInput.reportValidity();
-
-        linkUrlInput.addEventListener(
-            "input",
-            () => linkUrlInput.setCustomValidity(""),
-            { once: true }
-        );
-
         return;
     }
 
-    // Prevent duplicate submissions.
+    const url = normalizeLinkUrl(rawUrl);
+
+    if (!url) {
+        linkUrlInput.setCustomValidity(
+            "Please enter a valid HTTP or HTTPS URL."
+        );
+
+        linkUrlInput.focus();
+        linkUrlInput.reportValidity();
+        return;
+    }
+
+    // Prevent duplicate submissions and input changes.
     addLinkButton.disabled = true;
+    linkUrlInput.readOnly = true;
+    linkTitleInput.readOnly = true;
 
     try {
         const requestBody = { url };
@@ -813,6 +859,8 @@ addLinkButton.addEventListener("click", async () => {
 
     } finally {
         addLinkButton.disabled = false;
+        linkUrlInput.readOnly = false;
+        linkTitleInput.readOnly = false;
     }
 });
 
