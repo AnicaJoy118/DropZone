@@ -44,7 +44,8 @@
             }
 
             DropZoneAPI.saveToken(result.token);
-            window.location.assign("shared.html");
+            sessionStorage.setItem("dropzone_session_name", result.sessionName || "Current Session");
+            window.location.assign("upload.html");
         } catch (error) {
             message.textContent = error.message || "Unable to join the session. Please try again.";
             passwordInput.focus();

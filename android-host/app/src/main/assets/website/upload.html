@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DropZone | Upload Files & Links</title>
+    <link rel="icon" type="image/png" href="assets/DropZone_favicon.png">
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="shared-page upload-page">
@@ -46,13 +47,13 @@
         </a>
         <div class="drawer-divider"></div>
         <nav class="drawer-navigation" aria-label="Mobile navigation">
-            <a href="shared.html" class="drawer-link" data-nav="shared">
-                <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
-                <span>Shared</span>
-            </a>
             <a href="upload.html" class="drawer-link active" aria-current="page" data-nav="upload">
                 <img src="assets/icon/icon_upload_on.png" alt="" class="nav-icon">
                 <span>Upload</span>
+            </a>
+            <a href="shared.html" class="drawer-link" data-nav="shared">
+                <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
+                <span>Shared</span>
             </a>
             <a href="about.html" class="drawer-link" data-nav="about">
                 <img src="assets/icon/icon_about_nav_off.png" alt="" class="nav-icon">
@@ -73,13 +74,13 @@
     <div class="shared-layout">
         <aside class="desktop-sidebar">
             <nav class="sidebar-navigation" aria-label="Main navigation">
-                <a href="shared.html" class="sidebar-link" data-nav="shared">
-                    <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
-                    <span>Shared</span>
-                </a>
                 <a href="upload.html" class="sidebar-link active" aria-current="page" data-nav="upload">
                     <img src="assets/icon/icon_upload_on.png" alt="" class="nav-icon">
                     <span>Upload</span>
+                </a>
+                <a href="shared.html" class="sidebar-link" data-nav="shared">
+                    <img src="assets/icon/icon_shared_nav_off.png" alt="" class="nav-icon">
+                    <span>Shared</span>
                 </a>
                 <a href="about.html" class="sidebar-link" data-nav="about">
                     <img src="assets/icon/icon_about_nav_off.png" alt="" class="nav-icon">
@@ -100,6 +101,7 @@
             <div class="upload-heading">
                 <h1>Upload Files &amp; Links</h1>
                 <p>Add files or links to share with the host and other connected devices.</p>
+                <p class="session-name" id="sessionName"></p>
             </div>
 
             <!-- Upload type buttons -->

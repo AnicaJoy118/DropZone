@@ -1482,14 +1482,13 @@ a:focus-visible {
 }
 
 /* upload page layout */
-
 .upload-content {
     overflow: hidden;
 }
 
 .upload-heading {
     width: 100%;
-    margin-bottom: 14px;
+    margin-bottom: 4px;
     text-align: center;
 }
 
@@ -1893,7 +1892,7 @@ a:focus-visible {
     }
 
     .upload-heading {
-        margin-bottom: 16px;
+        margin-bottom: 4px;
         text-align: center;
     }
 
@@ -2678,6 +2677,10 @@ a:focus-visible {
     }
 }
 
+.about-page .mobile-status {
+    display: none;
+}
+
 /* shared file thumbnails */
 
 .file-thumbnail {
@@ -3083,4 +3086,62 @@ a:focus-visible {
     .mobile-status {
         display: none !important;
     }
+}
+
+/* session name display */
+.session-name {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    box-sizing: border-box;
+
+    margin: 12px auto !important;
+    padding: 8px 20px;
+
+    background-color: #0062CC;
+    border: 2px solid #E0EFFD;
+    border-radius: 999px;
+    text-align: center;
+}
+
+.session-name-label {
+    color: #a5d0ff;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.session-name-value {
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+    .session-name {
+        gap: 5px;
+        padding: 7px 16px;
+        margin: 4px auto !important;
+    }
+
+    .session-name-label,
+    .session-name-value {
+        font-size: 14px;
+    }
+}
+
+/* connection status display */
+.connection-status.is-disconnected {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.connection-status.is-disconnected .status-dot {
+    background-color: #dc2626;
 }

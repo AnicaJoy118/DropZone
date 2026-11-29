@@ -1,6 +1,5 @@
 /* SHARED FILE UTILITIES AND UI */
 
-
 /* FILE SIZE FORMATTING */
 
 function formatFileSize(bytes) {
@@ -17,7 +16,6 @@ function formatFileSize(bytes) {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-
 /* UPLOAD DATE FORMATTING */
 
 function formatUploadDate(dateString) {
@@ -29,7 +27,6 @@ function formatUploadDate(dateString) {
 
     return date.toLocaleString();
 }
-
 
 /* FILE CATEGORY DETECTION */
 
@@ -68,7 +65,6 @@ function getFileExtension(fileName) {
     return parts.length > 1 ? parts.pop().toUpperCase() : "FILE";
 }
 
-
 /* FILE TYPE ICONS */
 
 function createFileTypeIcon(category) {
@@ -93,15 +89,133 @@ function createFileTypeIcon(category) {
     return icon;
 }
 
-
 /* MOBILE DRAWER AND LEAVE SESSION */
 
 function setupSharedNavigation() {
+    const sessionNameElement = document.getElementById("sessionName");
+    const sessionName = sessionStorage.getItem("dropzone_session_name");
+
+    if (sessionNameElement && sessionName) {
+        const label = document.createElement("span");
+        label.className = "session-name-label";
+        label.textContent = "Session Name:";
+
+        const value = document.createElement("span");
+        value.className = "session-name-value";
+        value.textContent = sessionName;
+
+        sessionNameElement.replaceChildren(label, value);
+    }
+    
         /* shared help button and popup */
 
     const desktopHeader = document.querySelector(".shared-header");
     const desktopStatus = desktopHeader?.querySelector(".connection-status");
     const mobileStatus = document.querySelector(".mobile-status");
+
+        /* monitor the host connection */
+
+    let connectionFailures = 0;
+
+    async function checkHostConnection() {
+        const token = DropZoneAPI.getToken();
+
+        if (!token) return;
+
+        const statusElements = document.querySelectorAll(".connection-status");
+
+        try {
+            const response = await fetch("/api/files", {
+                method: "GET",
+                headers: {
+                    Authorization: `Bearer ${token}`
+                },
+                cache: "no-store"
+            });
+
+            if (response.status === 401 || response.status === 409) {
+                updateConnectionStatus(false);
+                showHostDisconnectedPopup();
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Host connection check failed.");
+            }
+
+            connectionFailures = 0;
+            updateConnectionStatus(true);
+
+        } catch (error) {
+            connectionFailures++;
+
+            if (connectionFailures >= 2) {
+                updateConnectionStatus(false);
+                showHostDisconnectedPopup();
+            }
+        }
+    }
+
+    function updateConnectionStatus(isConnected) {
+        document.querySelectorAll(".connection-status").forEach(status => {
+            const dot = status.querySelector(".status-dot");
+
+            const textNode = Array.from(status.childNodes).find(
+                node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+            );
+
+            if (textNode) {
+                textNode.textContent = isConnected
+                    ? "Connected to Host"
+                    : "Host Unreachable";
+            }
+
+            status.classList.toggle("is-disconnected", !isConnected);
+        });
+    }
+
+        function showHostDisconnectedPopup() {
+        if (document.getElementById("hostDisconnectedOverlay")) return;
+
+        const overlay = document.createElement("div");
+        overlay.className = "confirmation-overlay is-open";
+        overlay.id = "hostDisconnectedOverlay";
+        overlay.setAttribute("aria-hidden", "false");
+
+        overlay.innerHTML = `
+            <section class="confirmation-modal"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="hostDisconnectedTitle">
+
+                <h2 id="hostDisconnectedTitle">Host Disconnected</h2>
+
+                <p>
+                    The host has ended the session or is no longer reachable.
+                    You will need to join a session again to continue.
+                </p>
+
+                <div class="confirmation-actions">
+                    <button type="button"
+                        class="confirm-leave-button"
+                        id="returnToJoin">
+                        Return to Join Page
+                    </button>
+                </div>
+            </section>
+        `;
+
+        document.body.appendChild(overlay);
+
+        document.getElementById("returnToJoin").addEventListener("click", () => {
+            DropZoneAPI.clearToken();
+            sessionStorage.removeItem("dropzone_session_name");
+            window.location.replace("index.html");
+        });
+    }
+
+    checkHostConnection();
+    setInterval(checkHostConnection, 5000);
 
     const helpButtonHTML = `
         <svg
@@ -305,7 +419,6 @@ window.DropZoneCommon = {
     createFileTypeIcon,
     setupSharedNavigation
 };
-
 
 /* INITIALIZE SHARED NAVIGATION */
 
