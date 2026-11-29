@@ -355,14 +355,23 @@ fun EmptyState(title: String, body: String) {
 }
 
 @Composable
-private fun SharePill(label: String, onClick: () -> Unit) {
+private fun SharePill(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
     Text(
         label,
-        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        color = if (enabled) Color.White else DZ.Navy.copy(alpha = 0.5f),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(DZ.Blue)
-            .clickable { onClick() }
+            .background(
+                if (enabled) DZ.Blue
+                else DZ.Sky
+            )
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp)
     )
 }
@@ -907,7 +916,8 @@ fun FileCard(
     saved: Boolean = false,
     onRemove: () -> Unit,
     onReshare: () -> Unit = {},
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    canReshare: Boolean = true
 ) {
     val shape = RoundedCornerShape(14.dp)
 
@@ -951,7 +961,11 @@ fun FileCard(
         }
 
         if (saved) {
-            SharePill("Share again", onReshare)
+            SharePill(
+                label = "Share again",
+                onClick = onReshare,
+                enabled = canReshare
+            )
 
             ItemMenu(
                 linkText = "",
@@ -985,7 +999,8 @@ fun LinkCard(
     link: UiLink,
     saved: Boolean = false,
     onRemove: () -> Unit,
-    onReshare: () -> Unit = {}
+    onReshare: () -> Unit = {},
+    canReshare: Boolean = true
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(14.dp)
@@ -1019,7 +1034,11 @@ fun LinkCard(
             )
         }
         if (saved) {
-            SharePill("Share again", onReshare)
+            SharePill(
+                label = "Share again",
+                onClick = onReshare,
+                enabled = canReshare
+            )
             ItemMenu("", showLinkActions = false, removeLabel = "Delete", onRemove = onRemove)
         } else {
             IconButton(onClick = { openLink() }) { Icon(Icons.Filled.OpenInNew, "Open link", tint = DZ.Blue) }
@@ -1076,7 +1095,9 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
                     .fillMaxWidth()
                     .background(DZ.Sky, RoundedCornerShape(20.dp))
                     .dashedBorder(DZ.Blue.copy(alpha = 0.6f), 20.dp)
-                    .clickable { picker.launch("*/*") }
+                    .clickable(enabled = state.serverOn && !state.busy) {
+                        picker.launch("*/*")
+                    }
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1090,6 +1111,7 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = { picker.launch("*/*") },
+                    enabled = state.serverOn && !state.busy,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
                     modifier = Modifier.fillMaxWidth().height(46.dp)
@@ -1384,7 +1406,8 @@ fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
                             saved = true,
                             onRemove = { actions.onDeleteSavedFile(file) },
                             onReshare = { actions.onReshareFile(file) },
-                            onDownload = { downloadFile(file) }
+                            onDownload = { downloadFile(file) },
+                            canReshare = state.serverOn && !state.busy
                         )
                     } else {
                         FileCard(
@@ -1405,9 +1428,11 @@ fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 shownLinks.forEach { link ->
                     if (saved) {
                         LinkCard(
-                            link, saved = true,
+                            link = link,
+                            saved = true,
                             onRemove = { actions.onDeleteSavedLink(link) },
-                            onReshare = { actions.onReshareLink(link) }
+                            onReshare = { actions.onReshareLink(link) },
+                            canReshare = state.serverOn && !state.busy
                         )
                     } else {
                         LinkCard(link, onRemove = { actions.onRemoveLink(link) })
