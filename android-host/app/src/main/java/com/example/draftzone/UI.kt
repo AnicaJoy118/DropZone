@@ -839,7 +839,8 @@ private fun ItemMenu(
     showLinkActions: Boolean,
     removeLabel: String,
     onRemove: () -> Unit,
-    onDownload: (() -> Unit)? = null
+    onDownload: (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null
 ) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -867,6 +868,19 @@ private fun ItemMenu(
                     onClick = {
                         open = false
                         onDownload()
+                    }
+                )
+            }
+
+            if (onOpen != null) {
+                DropdownMenuItem(
+                    text = { Text("Open link") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.OpenInNew, null)
+                    },
+                    onClick = {
+                        open = false
+                        onOpen()
                     }
                 )
             }
@@ -920,6 +934,7 @@ fun FileCard(
     canReshare: Boolean = true
 ) {
     val shape = RoundedCornerShape(14.dp)
+    var confirmDelete by remember { mutableStateOf(false) }
 
     Row(
         Modifier
@@ -971,7 +986,7 @@ fun FileCard(
                 linkText = "",
                 showLinkActions = false,
                 removeLabel = "Delete Permanently",
-                onRemove = onRemove,
+                onRemove = { confirmDelete = true },
                 onDownload = onDownload
             )
         } else {
@@ -992,6 +1007,35 @@ fun FileCard(
             )
         }
     }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete File Permanently?") },
+            text = {
+                Text(
+                    "\"${file.name}\" will be permanently deleted from Saved and removed from the current session, if shared. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onRemove()
+                    }
+                ) {
+                    Text("Delete", color = DZ.Red)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmDelete = false }
+                ) {
+                    Text("Cancel", color = DZ.Blue)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1004,6 +1048,7 @@ fun LinkCard(
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(14.dp)
+    var confirmDelete by remember { mutableStateOf(false) }
     val openLink = {
         try {
             context.startActivity(
@@ -1039,11 +1084,59 @@ fun LinkCard(
                 onClick = onReshare,
                 enabled = canReshare
             )
-            ItemMenu("", showLinkActions = false, removeLabel = "Delete", onRemove = onRemove)
+
+            ItemMenu(
+                linkText = link.url,
+                showLinkActions = true,
+                removeLabel = "Delete Permanently",
+                onRemove = { confirmDelete = true },
+                onOpen = { openLink() }
+            )
         } else {
-            IconButton(onClick = { openLink() }) { Icon(Icons.Filled.OpenInNew, "Open link", tint = DZ.Blue) }
-            ItemMenu(link.url, showLinkActions = true, removeLabel = "Remove", onRemove = onRemove)
+            IconButton(onClick = { openLink() }) {
+                Icon(
+                    Icons.Filled.OpenInNew,
+                    "Open link",
+                    tint = DZ.Blue
+                )
+            }
+
+            ItemMenu(
+                linkText = link.url,
+                showLinkActions = true,
+                removeLabel = "Remove from Session",
+                onRemove = onRemove
+            )
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete Link Permanently?") },
+            text = {
+                Text(
+                    "\"${link.title}\" will be permanently deleted from Saved and removed from the current session, if shared. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onRemove()
+                    }
+                ) {
+                    Text("Delete", color = DZ.Red)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmDelete = false }
+                ) {
+                    Text("Cancel", color = DZ.Blue)
+                }
+            }
+        )
     }
 }
 
