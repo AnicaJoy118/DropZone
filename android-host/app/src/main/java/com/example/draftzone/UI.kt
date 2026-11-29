@@ -125,6 +125,7 @@ class DropZoneActions(
     val onSessionNameChange: (String) -> Unit = {},
     val onPasswordChange: (String) -> Unit = {},
     val onFilesPicked: (List<Uri>) -> Unit = {},
+    val onDownloadFile: (String, Uri) -> Unit = { _, _ -> },
     val onAddLink: (
         title: String,
         url: String,
@@ -186,6 +187,50 @@ private fun rememberLinkCopier(): (String) -> Unit {
         } else {
             clipboard.setText(AnnotatedString(text))
             Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@Composable
+private fun rememberFileDownloader(
+    onDownloadFile: (String, Uri) -> Unit
+): (UiFile) -> Unit {
+
+    val context = LocalContext.current
+
+    var pendingSavedId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(
+            "application/octet-stream"
+        )
+    ) { destinationUri ->
+
+        val savedId = pendingSavedId
+        pendingSavedId = null
+
+        if (destinationUri != null && savedId != null) {
+            onDownloadFile(savedId, destinationUri)
+        }
+    }
+
+    return { file ->
+        if (pendingSavedId == null) {
+            pendingSavedId = file.savedId
+
+            try {
+                launcher.launch(file.name)
+            } catch (e: Exception) {
+                pendingSavedId = null
+
+                Toast.makeText(
+                    context,
+                    "Couldn't open the file-saving dialog.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 }
@@ -698,6 +743,7 @@ fun QrDialog(state: DropZoneUiState, onDismiss: () -> Unit) {
 
 @Composable
 fun SharedPreviewCard(state: DropZoneUiState, actions: DropZoneActions, onViewAll: () -> Unit) {
+    val downloadFile = rememberFileDownloader(actions.onDownloadFile)
     CardBox {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Folder, null, tint = DZ.Blue, modifier = Modifier.size(28.dp))
@@ -718,7 +764,11 @@ fun SharedPreviewCard(state: DropZoneUiState, actions: DropZoneActions, onViewAl
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.files.reversed().take(3).forEach { file ->
-                    FileCard(file, onRemove = { actions.onRemoveFile(file) })
+                    FileCard(
+                        file = file,
+                        onRemove = { actions.onRemoveFile(file) },
+                        onDownload = { downloadFile(file) }
+                    )
                 }
                 state.links.reversed().take(3 - minOf(3, state.files.size)).forEach { link ->
                     LinkCard(link, onRemove = { actions.onRemoveLink(link) })
@@ -779,32 +829,73 @@ private fun ItemMenu(
     linkText: String,
     showLinkActions: Boolean,
     removeLabel: String,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onDownload: (() -> Unit)? = null
 ) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val copyLink = rememberLinkCopier()
 
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "More", tint = DZ.Navy) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                Icons.Filled.MoreVert,
+                "More",
+                tint = DZ.Navy
+            )
+        }
+
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false }
+        ) {
+            if (onDownload != null) {
+                DropdownMenuItem(
+                    text = { Text("Download") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Download, null)
+                    },
+                    onClick = {
+                        open = false
+                        onDownload()
+                    }
+                )
+            }
+
             if (showLinkActions) {
                 DropdownMenuItem(
                     text = { Text("Copy link") },
-                    leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
-                    onClick = { open = false; copyLink(linkText) }
+                    leadingIcon = {
+                        Icon(Icons.Filled.ContentCopy, null)
+                    },
+                    onClick = {
+                        open = false
+                        copyLink(linkText)
+                    }
                 )
+
                 DropdownMenuItem(
                     text = { Text("Share link") },
                     enabled = linkText.isNotBlank(),
-                    leadingIcon = { Icon(Icons.Filled.Share, null) },
-                    onClick = { open = false; shareText(context, linkText) }
+                    leadingIcon = {
+                        Icon(Icons.Filled.Share, null)
+                    },
+                    onClick = {
+                        open = false
+                        shareText(context, linkText)
+                    }
                 )
             }
+
             DropdownMenuItem(
                 text = { Text(removeLabel) },
-                leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                onClick = { open = false; onRemove() }
+                leadingIcon = {
+                    Icon(Icons.Filled.Delete, null)
+                },
+                onClick = {
+                    open = false
+                    onRemove()
+                }
             )
         }
     }
@@ -815,35 +906,76 @@ fun FileCard(
     file: UiFile,
     saved: Boolean = false,
     onRemove: () -> Unit,
-    onReshare: () -> Unit = {}
+    onReshare: () -> Unit = {},
+    onDownload: () -> Unit
 ) {
-    val copyLink = rememberLinkCopier()
     val shape = RoundedCornerShape(14.dp)
+
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.85f), shape)
-            .border(1.dp, DZ.Blue.copy(alpha = 0.25f), shape)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .background(
+                Color.White.copy(alpha = 0.85f),
+                shape
+            )
+            .border(
+                1.dp,
+                DZ.Blue.copy(alpha = 0.25f),
+                shape
+            )
+            .padding(
+                horizontal = 10.dp,
+                vertical = 8.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         FileTypeIcon(file.name)
+
         Spacer(Modifier.width(10.dp))
+
         Column(Modifier.weight(1f)) {
             Text(
-                file.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DZ.Navy,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                file.name,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = DZ.Navy,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Text(file.sizeLabel, fontSize = 11.sp, color = DZ.Navy)
+
+            Text(
+                file.sizeLabel,
+                fontSize = 11.sp,
+                color = DZ.Navy
+            )
         }
+
         if (saved) {
             SharePill("Share again", onReshare)
-            ItemMenu("", showLinkActions = false, removeLabel = "Delete", onRemove = onRemove)
+
+            ItemMenu(
+                linkText = "",
+                showLinkActions = false,
+                removeLabel = "Delete Permanently",
+                onRemove = onRemove,
+                onDownload = onDownload
+            )
         } else {
-            IconButton(onClick = { copyLink(file.link) }) {
-                Icon(Icons.Filled.ContentCopy, "Copy link", tint = DZ.Blue)
+            IconButton(onClick = onDownload) {
+                Icon(
+                    Icons.Filled.Download,
+                    "Download file",
+                    tint = DZ.Blue
+                )
             }
-            ItemMenu(file.link, showLinkActions = true, removeLabel = "Remove", onRemove = onRemove)
+
+            ItemMenu(
+                linkText = "",
+                showLinkActions = false,
+                removeLabel = "Remove from Session",
+                onRemove = onRemove,
+                onDownload = onDownload
+            )
         }
     }
 }
@@ -901,6 +1033,7 @@ fun LinkCard(
 // =====================================================================
 @Composable
 fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
+    val downloadFile = rememberFileDownloader(actions.onDownloadFile)
     var mode by rememberSaveable { mutableStateOf(0) }   // 0 = files, 1 = links
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) actions.onFilesPicked(uris)
@@ -969,7 +1102,11 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
 
             SectionLabel("Uploaded (${state.files.size})")
             state.files.reversed().forEach { file ->
-                FileCard(file, onRemove = { actions.onRemoveFile(file) })
+                FileCard(
+                    file = file,
+                    onRemove = { actions.onRemoveFile(file) },
+                    onDownload = { downloadFile(file) }
+                )
             }
         } else {
             AddLinkPanel(
@@ -1191,6 +1328,7 @@ fun AddLinkPanel(
 // =====================================================================
 @Composable
 fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
+    val downloadFile = rememberFileDownloader(actions.onDownloadFile)
     var scope by rememberSaveable { mutableStateOf(0) }   // 0 = current session, 1 = saved
     var kind by rememberSaveable { mutableStateOf(0) }    // 0 = files, 1 = links
     val saved = scope == 1
@@ -1242,12 +1380,18 @@ fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 shownFiles.forEach { file ->
                     if (saved) {
                         FileCard(
-                            file, saved = true,
+                            file = file,
+                            saved = true,
                             onRemove = { actions.onDeleteSavedFile(file) },
-                            onReshare = { actions.onReshareFile(file) }
+                            onReshare = { actions.onReshareFile(file) },
+                            onDownload = { downloadFile(file) }
                         )
                     } else {
-                        FileCard(file, onRemove = { actions.onRemoveFile(file) })
+                        FileCard(
+                            file = file,
+                            onRemove = { actions.onRemoveFile(file) },
+                            onDownload = { downloadFile(file) }
+                        )
                     }
                 }
             }

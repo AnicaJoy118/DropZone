@@ -196,6 +196,30 @@ fun DropZoneHost() {
             }
         },
 
+        // ---------- download files to the Host device ----------
+        onDownloadFile = { savedId, destinationUri ->
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        backend.exportSavedFile(
+                            savedId,
+                            destinationUri
+                        )
+                    }
+                }
+
+                result.onSuccess { exported ->
+                    if (exported) {
+                        toast("File saved successfully.")
+                    } else {
+                        toast("Couldn't save the file. The original may no longer exist.")
+                    }
+                }.onFailure {
+                    toast("Couldn't save the file. Check your destination for an incomplete copy.")
+                }
+            }
+        },
+
         // ---------- remove from the current session ----------
         onRemoveFile = { file ->
             scope.launch {

@@ -221,6 +221,36 @@ class HostManager(
         return fileManager.getSavedFiles()
     }
 
+    // Export a saved file to a user-selected destination
+    fun exportSavedFile(
+        context: Context,
+        savedId: String,
+        destinationUri: Uri
+    ): Boolean {
+
+        val savedFile = fileManager.getSavedFile(savedId)
+            ?: return false
+
+        val sourceFile = File(savedFile.storagePath)
+
+        if (!sourceFile.isFile) {
+            return false
+        }
+
+        sourceFile.inputStream().use { input ->
+
+            val outputStream = context.contentResolver
+                .openOutputStream(destinationUri, "wt")
+                ?: return false
+
+            outputStream.use { output ->
+                input.copyTo(output)
+            }
+        }
+
+        return true
+    }
+
     fun getSavedLinks(): List<SavedLink> {
         return linkManager.getSavedLinks()
     }

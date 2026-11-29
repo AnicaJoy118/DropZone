@@ -162,6 +162,17 @@ class DropZoneBackend(context: Context) {
         return hostManager.getSavedFiles()
     }
 
+    fun exportSavedFile(
+        savedId: String,
+        destinationUri: Uri
+    ): Boolean {
+        return hostManager.exportSavedFile(
+            appContext,
+            savedId,
+            destinationUri
+        )
+    }
+
     fun getSavedLinks(): List<SavedLink> {
         return hostManager.getSavedLinks()
     }
