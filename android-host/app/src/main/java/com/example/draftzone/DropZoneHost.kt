@@ -253,6 +253,24 @@ fun DropZoneHost() {
                 refresh()
             }
         },
+        onClearLinks = {
+            val ids = snapshot.links.map { it.id }
+            scope.launch {
+                var failed = 0
+                for (id in ids) {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            backend.removeLinkFromSession(id)
+                        }.getOrDefault(false)
+                    }
+                    if (!ok) failed++
+                }
+                if (failed > 0) {
+                    toast("Couldn't remove $failed of ${ids.size} links.")
+                }
+                refresh()
+            }
+        },
 
         // ---------- saved items ----------
         onReshareFile = { file ->

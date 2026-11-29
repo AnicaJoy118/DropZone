@@ -136,6 +136,7 @@ class DropZoneActions(
     val onRemoveFile: (UiFile) -> Unit = {},
     val onRemoveLink: (UiLink) -> Unit = {},
     val onClearFiles: () -> Unit = {},
+    val onClearLinks: () -> Unit = {},
     val onReshareFile: (UiFile) -> Unit = {},
     val onReshareLink: (UiLink) -> Unit = {},
     val onDeleteSavedFile: (UiFile) -> Unit = {},
@@ -1540,7 +1541,9 @@ fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
 // =====================================================================
 // Settings
 // =====================================================================
-private enum class SettingsDialog { Session, ClearFiles, Team, Help }
+private enum class SettingsDialog {
+    Session, ClearFiles, ClearLinks, Team, Help
+}
 
 // TODO: put your real names here
 private val teamMembers = listOf(
@@ -1605,8 +1608,15 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
             )
             SettingsRow(
                 Icons.Filled.Delete, "Remove all shared files",
-                enabled = state.files.isNotEmpty(), titleColor = DZ.Red,
+                enabled = state.serverOn && !state.busy && state.files.isNotEmpty(),
+                titleColor = DZ.Red,
                 onClick = { dialog = SettingsDialog.ClearFiles }
+            )
+            SettingsRow(
+                Icons.Filled.Delete, "Remove all shared links",
+                enabled = state.serverOn && !state.busy && state.links.isNotEmpty(),
+                titleColor = DZ.Red,
+                onClick = { dialog = SettingsDialog.ClearLinks }
             )
         }
 
@@ -1634,9 +1644,22 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
         )
         SettingsDialog.ClearFiles -> ConfirmDialog(
             title = "Remove all shared files?",
-            message = "This removes ${state.files.size} ${if (state.files.size == 1) "file" else "files"} from the current session.",
+            message = "This removes ${state.files.size} ${if (state.files.size == 1) "file" else "files"} from the current session. Your saved files will be kept.",
             confirmText = "Remove",
-            onConfirm = { actions.onClearFiles(); dialog = null },
+            onConfirm = {
+                actions.onClearFiles()
+                dialog = null
+            },
+            onDismiss = { dialog = null }
+        )
+        SettingsDialog.ClearLinks -> ConfirmDialog(
+            title = "Remove all shared links?",
+            message = "This removes ${state.links.size} ${if (state.links.size == 1) "link" else "links"} from the current session. Your saved links will be kept.",
+            confirmText = "Remove",
+            onConfirm = {
+                actions.onClearLinks()
+                dialog = null
+            },
             onDismiss = { dialog = null }
         )
         SettingsDialog.Team -> InfoDialog(
