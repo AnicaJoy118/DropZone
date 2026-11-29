@@ -1,6 +1,5 @@
 /* SHARED FILE UTILITIES AND UI */
 
-
 /* FILE SIZE FORMATTING */
 
 function formatFileSize(bytes) {
@@ -17,7 +16,6 @@ function formatFileSize(bytes) {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-
 /* UPLOAD DATE FORMATTING */
 
 function formatUploadDate(dateString) {
@@ -29,7 +27,6 @@ function formatUploadDate(dateString) {
 
     return date.toLocaleString();
 }
-
 
 /* FILE CATEGORY DETECTION */
 
@@ -68,7 +65,6 @@ function getFileExtension(fileName) {
     return parts.length > 1 ? parts.pop().toUpperCase() : "FILE";
 }
 
-
 /* FILE TYPE ICONS */
 
 function createFileTypeIcon(category) {
@@ -93,10 +89,239 @@ function createFileTypeIcon(category) {
     return icon;
 }
 
-
 /* MOBILE DRAWER AND LEAVE SESSION */
 
 function setupSharedNavigation() {
+    const sessionNameElement = document.getElementById("sessionName");
+    const sessionName = sessionStorage.getItem("dropzone_session_name");
+
+    if (sessionNameElement && sessionName) {
+        const label = document.createElement("span");
+        label.className = "session-name-label";
+        label.textContent = "Session Name:";
+
+        const value = document.createElement("span");
+        value.className = "session-name-value";
+        value.textContent = sessionName;
+
+        sessionNameElement.replaceChildren(label, value);
+    }
+    
+        /* shared help button and popup */
+
+    const desktopHeader = document.querySelector(".shared-header");
+    const desktopStatus = desktopHeader?.querySelector(".connection-status");
+    const mobileStatus = document.querySelector(".mobile-status");
+
+        /* monitor the host connection */
+
+    let connectionFailures = 0;
+
+    async function checkHostConnection() {
+        const token = DropZoneAPI.getToken();
+
+        if (!token) return;
+
+        const statusElements = document.querySelectorAll(".connection-status");
+
+        try {
+            const response = await fetch("/api/files", {
+                method: "GET",
+                headers: {
+                    Authorization: `Bearer ${token}`
+                },
+                cache: "no-store"
+            });
+
+            if (response.status === 401 || response.status === 409) {
+                updateConnectionStatus(false);
+                showHostDisconnectedPopup();
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Host connection check failed.");
+            }
+
+            connectionFailures = 0;
+            updateConnectionStatus(true);
+
+        } catch (error) {
+            connectionFailures++;
+
+            if (connectionFailures >= 2) {
+                updateConnectionStatus(false);
+                showHostDisconnectedPopup();
+            }
+        }
+    }
+
+    function updateConnectionStatus(isConnected) {
+        document.querySelectorAll(".connection-status").forEach(status => {
+            const dot = status.querySelector(".status-dot");
+
+            const textNode = Array.from(status.childNodes).find(
+                node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+            );
+
+            if (textNode) {
+                textNode.textContent = isConnected
+                    ? "Connected to Host"
+                    : "Host Unreachable";
+            }
+
+            status.classList.toggle("is-disconnected", !isConnected);
+        });
+    }
+
+        function showHostDisconnectedPopup() {
+        if (document.getElementById("hostDisconnectedOverlay")) return;
+
+        const overlay = document.createElement("div");
+        overlay.className = "confirmation-overlay is-open";
+        overlay.id = "hostDisconnectedOverlay";
+        overlay.setAttribute("aria-hidden", "false");
+
+        overlay.innerHTML = `
+            <section class="confirmation-modal"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="hostDisconnectedTitle">
+
+                <h2 id="hostDisconnectedTitle">Host Disconnected</h2>
+
+                <p>
+                    The host has ended the session or is no longer reachable.
+                    You will need to join a session again to continue.
+                </p>
+
+                <div class="confirmation-actions">
+                    <button type="button"
+                        class="confirm-leave-button"
+                        id="returnToJoin">
+                        Return to Join Page
+                    </button>
+                </div>
+            </section>
+        `;
+
+        document.body.appendChild(overlay);
+
+        document.getElementById("returnToJoin").addEventListener("click", () => {
+            DropZoneAPI.clearToken();
+            sessionStorage.removeItem("dropzone_session_name");
+            window.location.replace("index.html");
+        });
+    }
+
+    checkHostConnection();
+    setInterval(checkHostConnection, 5000);
+
+    const helpButtonHTML = `
+        <svg
+            class="help-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M9.6 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.8 1.2-1.8 2.7"></path>
+            <path d="M12 17h.01"></path>
+        </svg>
+        <span>Help</span>
+    `;
+
+    function createHelpButton() {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "help-button";
+        button.setAttribute("aria-haspopup", "dialog");
+        button.innerHTML = helpButtonHTML;
+
+        return button;
+    }
+
+    if (desktopStatus) {
+        const headerActions = document.createElement("div");
+        headerActions.className = "header-actions";
+
+        desktopHeader.insertBefore(headerActions, desktopStatus);
+        headerActions.appendChild(desktopStatus);
+        headerActions.appendChild(createHelpButton());
+    }
+
+    if (mobileStatus) {
+        const connectionStatus = document.createElement("div");
+        connectionStatus.className = "connection-status";
+
+        while (mobileStatus.firstChild) {
+            connectionStatus.appendChild(mobileStatus.firstChild);
+        }
+
+        mobileStatus.appendChild(connectionStatus);
+        mobileStatus.appendChild(createHelpButton());
+    }
+
+    const helpOverlay = document.createElement("div");
+    helpOverlay.className = "help-overlay";
+    helpOverlay.id = "helpOverlay";
+    helpOverlay.setAttribute("aria-hidden", "true");
+
+    helpOverlay.innerHTML = `
+        <section
+            class="help-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="helpTitle"
+        >
+            <h2 id="helpTitle">How to use DropZone:</h2>
+
+            <div class="help-instructions">
+                <p>1. Go to the Upload tab to add files or links.</p>
+                <p>2. Select the files or enter the links you want to share, then submit them.</p>
+                <p>3. Go to the Shared tab to view and download files or open shared links.</p>
+                <p>4. Select Leave Session when you're done.</p>
+            </div>
+
+            <div class="help-actions">
+                <button type="button" class="help-ok-button" id="closeHelp">
+                    OK
+                </button>
+            </div>
+        </section>
+    `;
+
+    document.body.appendChild(helpOverlay);
+
+    const helpButtons = document.querySelectorAll(".help-button");
+    const closeHelpButton = document.getElementById("closeHelp");
+
+    function openHelp() {
+        helpOverlay.classList.add("is-open");
+        helpOverlay.setAttribute("aria-hidden", "false");
+    }
+
+    function closeHelp() {
+        helpOverlay.classList.remove("is-open");
+        helpOverlay.setAttribute("aria-hidden", "true");
+    }
+
+    helpButtons.forEach(button => {
+        button.addEventListener("click", openHelp);
+    });
+
+    closeHelpButton.addEventListener("click", closeHelp);
+
+    helpOverlay.addEventListener("click", event => {
+        if (event.target === helpOverlay) {
+            closeHelp();
+        }
+    });
     const hamburgerButton = document.querySelector(".hamburger-button");
     const closeButton = document.querySelector(".drawer-close");
     const drawer = document.querySelector(".mobile-drawer");
@@ -194,7 +419,6 @@ window.DropZoneCommon = {
     createFileTypeIcon,
     setupSharedNavigation
 };
-
 
 /* INITIALIZE SHARED NAVIGATION */
 

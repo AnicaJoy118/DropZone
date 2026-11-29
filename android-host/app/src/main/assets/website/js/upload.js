@@ -334,25 +334,7 @@ const category = DropZoneCommon.getFileCategory(file);
     progressRow.append(size, progressTrack, progressValue);
     info.append(heading, progressRow);
 
-    const removeButton = document.createElement("button");
-    removeButton.type = "button";
-    removeButton.className = "remove-item-button";
-    removeButton.setAttribute("aria-label", `Remove ${file.name}`);
-
-    removeButton.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="3"
-             stroke-linecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18"></path>
-        </svg>
-    `;
-
-    removeButton.addEventListener("click", () => {
-        removeUploadingCard(card);
-        updateUploadSections();
-    });
-
-    card.append(thumbnail, info, removeButton);
+    card.append(thumbnail, info);
 
     return card;
 }
@@ -813,20 +795,7 @@ addLinkButton.addEventListener("click", async () => {
 
         info.append(heading, anchor);
 
-        const deleteButton = document.createElement("button");
-        deleteButton.type = "button";
-        deleteButton.className = "remove-item-button";
-        deleteButton.setAttribute("aria-label", `Delete ${title}`);
-
-        deleteButton.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="3"
-                 stroke-linecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18"></path>
-            </svg>
-        `;
-
-        card.append(icon, info, open, deleteButton);
+        card.append(icon, info, open);
 
         uploadedLinksSection.append(card);
 
@@ -844,25 +813,6 @@ addLinkButton.addEventListener("click", async () => {
 
     } finally {
         addLinkButton.disabled = false;
-    }
-});
-
-/* Delete uploaded link cards */
-
-uploadedLinksSection.addEventListener("click", event => {
-    const deleteButton = event.target.closest(
-        ".remove-item-button"
-    );
-
-    if (!deleteButton) return;
-
-    const card = deleteButton.closest(".upload-link-card");
-
-    if (card) {
-        card.remove();
-
-        updateUploadedLinksCount();
-        updateUploadSections();
     }
 });
 
