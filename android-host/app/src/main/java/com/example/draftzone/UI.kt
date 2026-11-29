@@ -1556,7 +1556,7 @@ private val teamMembers = listOf(
 fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
     val context = LocalContext.current
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
-    val usedBytes = state.files.sumOf { it.sizeBytes }
+    val usedBytes = state.savedFiles.sumOf { it.sizeBytes }
     val version = remember {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
@@ -1599,8 +1599,8 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
         // ---------- Storage ----------
         SettingsCard("Storage", Icons.Filled.Storage) {
             SettingsRow(
-                Icons.Filled.Folder, "Space used",
-                "${formatSize(usedBytes)}  \u00B7  ${state.files.size} ${if (state.files.size == 1) "file" else "files"}"
+                Icons.Filled.Folder, "Saved file storage",
+                "${formatSize(usedBytes)}  \u00B7  ${state.savedFiles.size} ${if (state.savedFiles.size == 1) "file" else "files"}"
             )
             SettingsRow(
                 Icons.Filled.Info, "Saved items",
