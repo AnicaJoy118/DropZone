@@ -153,7 +153,9 @@ class DropZoneActions(
     val onReshareFile: (UiFile) -> Unit = {},
     val onReshareLink: (UiLink) -> Unit = {},
     val onDeleteSavedFile: (UiFile) -> Unit = {},
-    val onDeleteSavedLink: (UiLink) -> Unit = {}
+    val onDeleteSavedLink: (UiLink) -> Unit = {},
+    val onDeleteAllSavedFiles: () -> Unit = {},
+    val onDeleteAllSavedLinks: () -> Unit = {}
 )
 
 fun formatSize(bytes: Long): String = when {
@@ -1661,7 +1663,7 @@ fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
 // Settings
 // =====================================================================
 private enum class SettingsDialog {
-    ClearFiles, ClearLinks, Team, Help
+    ClearFiles, ClearLinks, DeleteAllSavedFiles, DeleteAllSavedLinks, Team, Help
 }
 
 private val teamMembers = listOf(
@@ -1714,6 +1716,20 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 titleColor = DZ.Red,
                 onClick = { dialog = SettingsDialog.ClearLinks }
             )
+            SettingsRow(
+                Icons.Filled.Delete, "Delete all saved files",
+                "Permanently delete from storage",
+                enabled = !state.busy && state.savedFiles.isNotEmpty(),
+                titleColor = DZ.Red,
+                onClick = { dialog = SettingsDialog.DeleteAllSavedFiles }
+            )
+            SettingsRow(
+                Icons.Filled.Delete, "Delete all saved links",
+                "Permanently delete from storage",
+                enabled = !state.busy && state.savedLinks.isNotEmpty(),
+                titleColor = DZ.Red,
+                onClick = { dialog = SettingsDialog.DeleteAllSavedLinks }
+            )
         }
 
         // ---------- About ----------
@@ -1742,6 +1758,27 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
             confirmText = "Remove",
             onConfirm = {
                 actions.onClearLinks()
+                dialog = null
+            },
+            onDismiss = { dialog = null }
+        )
+        SettingsDialog.DeleteAllSavedFiles -> ConfirmDialog(
+            title = "Delete all saved files?",
+            message = "This permanently deletes ${state.savedFiles.size} ${if (state.savedFiles.size == 1) "file" else "files"} from DropZone storage and removes their copies from the current session. This action cannot be undone.",
+            confirmText = "Delete",
+            onConfirm = {
+                actions.onDeleteAllSavedFiles()
+                dialog = null
+            },
+            onDismiss = { dialog = null }
+        )
+
+        SettingsDialog.DeleteAllSavedLinks -> ConfirmDialog(
+            title = "Delete all saved links?",
+            message = "This permanently deletes ${state.savedLinks.size} ${if (state.savedLinks.size == 1) "link" else "links"} from DropZone storage and removes their copies from the current session. This action cannot be undone.",
+            confirmText = "Delete",
+            onConfirm = {
+                actions.onDeleteAllSavedLinks()
                 dialog = null
             },
             onDismiss = { dialog = null }

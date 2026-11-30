@@ -387,6 +387,74 @@ fun DropZoneHost() {
                 if (!ok) toast("Couldn't delete ${link.title}.")
                 refresh()
             }
+        },
+
+        onDeleteAllSavedFiles = {
+            val ids = snapshot.savedFiles.map { it.savedId }.distinct()
+
+            if (!busy && ids.isNotEmpty()) {
+                busy = true
+
+                scope.launch {
+                    try {
+                        var failed = 0
+
+                        for (id in ids) {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    backend.deleteSavedFile(id)
+                                }.getOrDefault(false)
+                            }
+
+                            if (!ok) failed++
+                        }
+
+                        if (failed > 0) {
+                            toast("Couldn't delete $failed of ${ids.size} files.")
+                        } else {
+                            toast("All selected saved files deleted.")
+                        }
+
+                        refresh()
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        },
+
+        onDeleteAllSavedLinks = {
+            val ids = snapshot.savedLinks.map { it.savedId }.distinct()
+
+            if (!busy && ids.isNotEmpty()) {
+                busy = true
+
+                scope.launch {
+                    try {
+                        var failed = 0
+
+                        for (id in ids) {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    backend.deleteSavedLink(id)
+                                }.getOrDefault(false)
+                            }
+
+                            if (!ok) failed++
+                        }
+
+                        if (failed > 0) {
+                            toast("Couldn't delete $failed of ${ids.size} links.")
+                        } else {
+                            toast("All selected saved links deleted.")
+                        }
+
+                        refresh()
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
         }
     )
 
