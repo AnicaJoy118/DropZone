@@ -130,6 +130,14 @@ fun DropZoneHost() {
         }
     }
 
+    var hostUploadedFileIds by rememberSaveable {
+        mutableStateOf(arrayListOf<String>())
+    }
+
+    var hostUploadedLinkIds by rememberSaveable {
+        mutableStateOf(arrayListOf<String>())
+    }
+
     val actions = DropZoneActions(
         // ---------- server and session ----------
         onStart = { name, password ->
@@ -146,6 +154,9 @@ fun DropZoneHost() {
                     .onSuccess { started ->
                         if (!started) {
                             toast("Couldn't start sharing. Check the session name and password, or turn off the current session first.")
+                        } else {
+                            hostUploadedFileIds = arrayListOf()
+                            hostUploadedLinkIds = arrayListOf()
                         }
                     }
                     .onFailure { toast("Couldn't start the server: ${it.message ?: "unknown error"}") }
@@ -181,6 +192,10 @@ fun DropZoneHost() {
                     result.onSuccess { shared ->
                         if (shared == null) {
                             inactive++
+                        } else {
+                            hostUploadedFileIds = ArrayList(
+                                hostUploadedFileIds + shared.id
+                            )
                         }
                     }.onFailure { exception ->
                         if (
@@ -235,8 +250,14 @@ fun DropZoneHost() {
 
                 val error = result.fold(
                     onSuccess = { shared ->
-                        if (shared != null) null
-                        else "Make sure sharing is turned on, then try again."
+                        if (shared != null) {
+                            hostUploadedLinkIds = ArrayList(
+                                hostUploadedLinkIds + shared.id
+                            )
+                            null
+                        } else {
+                            "Make sure sharing is turned on, then try again."
+                        }
                     },
                     onFailure = { exception ->
                         if (exception is IllegalArgumentException) {
@@ -381,7 +402,13 @@ fun DropZoneHost() {
             files = snapshot.files,
             links = snapshot.links,
             savedFiles = snapshot.savedFiles,
-            savedLinks = snapshot.savedLinks
+            savedLinks = snapshot.savedLinks,
+            hostUploadedFiles = snapshot.files.filter {
+                it.id in hostUploadedFileIds
+            },
+            hostUploadedLinks = snapshot.links.filter {
+                it.id in hostUploadedLinkIds
+            }
         ),
         actions = actions
     )

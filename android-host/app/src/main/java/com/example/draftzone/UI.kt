@@ -127,7 +127,9 @@ data class DropZoneUiState(
     val files: List<UiFile> = emptyList(),     // Current Session
     val links: List<UiLink> = emptyList(),
     val savedFiles: List<UiFile> = emptyList(),
-    val savedLinks: List<UiLink> = emptyList()
+    val savedLinks: List<UiLink> = emptyList(),
+    val hostUploadedFiles: List<UiFile> = emptyList(),
+    val hostUploadedLinks: List<UiLink> = emptyList()
 )
 
 class DropZoneActions(
@@ -1333,8 +1335,8 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 }
             }
 
-            SectionLabel("Uploaded (${state.files.size})")
-            state.files.reversed().forEach { file ->
+            SectionLabel("Uploaded (${state.hostUploadedFiles.size})")
+            state.hostUploadedFiles.forEach { file ->
                 FileCard(
                     file = file,
                     onRemove = { actions.onRemoveFile(file) },
@@ -1346,8 +1348,8 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
                 enabled = state.serverOn && !state.busy,
                 onAddLink = actions.onAddLink
             )
-            SectionLabel("Uploaded (${state.links.size})")
-            state.links.reversed().forEach { link ->
+            SectionLabel("Uploaded (${state.hostUploadedLinks.size})")
+            state.hostUploadedLinks.forEach { link ->
                 LinkCard(link, onRemove = { actions.onRemoveLink(link) })
             }
         }
