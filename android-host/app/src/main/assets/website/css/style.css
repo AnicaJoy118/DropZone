@@ -2677,10 +2677,6 @@ a:focus-visible {
     }
 }
 
-.about-page .mobile-status {
-    display: none;
-}
-
 /* shared file thumbnails */
 
 .file-thumbnail {
@@ -2976,6 +2972,10 @@ a:focus-visible {
 .help-modal {
     width: 100%;
     max-width: 680px;
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    box-sizing: border-box;
     padding: 48px;
     border-radius: 36px;
     background: #FFFFFF;
@@ -3144,4 +3144,11 @@ a:focus-visible {
 
 .connection-status.is-disconnected .status-dot {
     background-color: #dc2626;
+}
+
+@media screen and (max-width: 600px) {
+    .help-button {
+        padding: 9px 19px;
+        font-size: 14px;
+    }
 }
