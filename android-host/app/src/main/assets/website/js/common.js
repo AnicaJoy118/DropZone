@@ -116,8 +116,11 @@ function setupSharedNavigation() {
         /* monitor the host connection */
 
     let connectionFailures = 0;
+    let hostDisconnected = false;
 
     async function checkHostConnection() {
+        if (hostDisconnected) return;
+
         const token = DropZoneAPI.getToken();
 
         if (!token) return;
@@ -174,8 +177,10 @@ function setupSharedNavigation() {
         });
     }
 
-        function showHostDisconnectedPopup() {
+    function showHostDisconnectedPopup() {
         if (document.getElementById("hostDisconnectedOverlay")) return;
+
+        hostDisconnected = true;
 
         const overlay = document.createElement("div");
         overlay.className = "confirmation-overlay is-open";
@@ -192,14 +197,15 @@ function setupSharedNavigation() {
 
                 <p>
                     The host has ended the session or is no longer reachable.
-                    You will need to join a session again to continue.
+                    Please close this page and scan the host's QR code again
+                    once a new session is available.
                 </p>
 
                 <div class="confirmation-actions">
                     <button type="button"
                         class="confirm-leave-button"
-                        id="returnToJoin">
-                        Return to Join Page
+                        id="dismissDisconnectedPopup">
+                        Got it
                     </button>
                 </div>
             </section>
@@ -207,10 +213,10 @@ function setupSharedNavigation() {
 
         document.body.appendChild(overlay);
 
-        document.getElementById("returnToJoin").addEventListener("click", () => {
+        document.getElementById("dismissDisconnectedPopup").addEventListener("click", () => {
             DropZoneAPI.clearToken();
             sessionStorage.removeItem("dropzone_session_name");
-            window.location.replace("index.html");
+            overlay.remove();
         });
     }
 
