@@ -392,8 +392,7 @@ function uploadSingleFile(file, card) {
         const token = DropZoneAPI.getToken();
 
         if (!token) {
-            DropZoneAPI.clearToken();
-            window.location.replace("index.html");
+            window.dispatchEvent(new Event("dropzone:session-expired"));
 
             reject(new Error("Your session has expired. Please join again."));
             return;
@@ -449,8 +448,8 @@ function uploadSingleFile(file, card) {
             }
 
             if (xhr.status === 401 || xhr.status === 409) {
+                window.dispatchEvent(new Event("dropzone:session-expired"));
                 DropZoneAPI.clearToken();
-                window.location.replace("index.html");
             }
 
             const message = response?.message ||
@@ -633,6 +632,17 @@ confirmUploadButton.addEventListener("click", async () => {
         }
 
         updateUploadSections();
+    }
+
+    if (!DropZoneAPI.getToken()) {
+        uploadQueue.forEach(({ card }) => {
+            if (!card.classList.contains("upload-file-card-uploaded")) {
+                removeUploadingCard(card);
+            }
+        });
+
+        updateUploadSections();
+        return;
     }
 
     // Restore files that failed so the user can retry.
@@ -853,9 +863,11 @@ addLinkButton.addEventListener("click", async () => {
         linkTitleInput.value = "";
 
     } catch (error) {
-        alert(
-            `Unable to share link: ${error.message || "Please try again."}`
-        );
+        if (DropZoneAPI.getToken()) {
+            alert(
+                `Unable to share link: ${error.message || "Please try again."}`
+            );
+        }
 
     } finally {
         addLinkButton.disabled = false;

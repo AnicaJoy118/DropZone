@@ -41,8 +41,7 @@ function getSessionToken() {
     const token = DropZoneAPI.getToken();
 
     if (!token) {
-        DropZoneAPI.clearToken();
-        window.location.replace("index.html");
+        window.dispatchEvent(new Event("dropzone:session-expired"));
         return null;
     }
 
@@ -51,8 +50,8 @@ function getSessionToken() {
 
 function handleSessionError(status) {
     if (status === 401 || status === 409) {
+        window.dispatchEvent(new Event("dropzone:session-expired"));
         DropZoneAPI.clearToken();
-        window.location.replace("index.html");
         return true;
     }
 
@@ -352,7 +351,9 @@ async function downloadSharedFile(fileId, button) {
     } catch (error) {
         console.error("File download failed:", error);
         progress.textContent = error.message;
-        alert(error.message);
+        if (DropZoneAPI.getToken()) {
+            alert(error.message);
+        }
 
     } finally {
         button.disabled = false;
@@ -490,7 +491,10 @@ loadSharedFiles();
 loadSharedLinks();
 
 setInterval(() => {
-    if (document.visibilityState === "visible") {
+    if (
+        document.visibilityState === "visible" &&
+        DropZoneAPI.getToken()
+    ) {
         loadSharedFiles();
         loadSharedLinks();
     }

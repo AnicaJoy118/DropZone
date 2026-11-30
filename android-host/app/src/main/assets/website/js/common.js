@@ -117,15 +117,24 @@ function setupSharedNavigation() {
 
     let connectionFailures = 0;
     let hostDisconnected = false;
+    let connectionCheckInProgress = false;
+
+    const CONNECTION_TIMEOUT = 4000;
 
     async function checkHostConnection() {
-        if (hostDisconnected) return;
+        if (hostDisconnected || connectionCheckInProgress) return;
 
         const token = DropZoneAPI.getToken();
 
         if (!token) return;
 
-        const statusElements = document.querySelectorAll(".connection-status");
+        connectionCheckInProgress = true;
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(
+            () => controller.abort(),
+            CONNECTION_TIMEOUT
+        );
 
         try {
             const response = await fetch("/api/files", {
@@ -133,7 +142,8 @@ function setupSharedNavigation() {
                 headers: {
                     Authorization: `Bearer ${token}`
                 },
-                cache: "no-store"
+                cache: "no-store",
+                signal: controller.signal
             });
 
             if (response.status === 401 || response.status === 409) {
@@ -156,6 +166,9 @@ function setupSharedNavigation() {
                 updateConnectionStatus(false);
                 showHostDisconnectedPopup();
             }
+        } finally {
+            clearTimeout(timeoutId);
+            connectionCheckInProgress = false;
         }
     }
 
@@ -178,9 +191,14 @@ function setupSharedNavigation() {
     }
 
     function showHostDisconnectedPopup() {
-        if (document.getElementById("hostDisconnectedOverlay")) return;
+        if (hostDisconnected) return;
 
         hostDisconnected = true;
+
+        DropZoneAPI.clearToken();
+        sessionStorage.removeItem("dropzone_session_name");
+
+        updateConnectionStatus(false);
 
         const overlay = document.createElement("div");
         overlay.className = "confirmation-overlay is-open";
@@ -197,28 +215,26 @@ function setupSharedNavigation() {
 
                 <p>
                     The host has ended the session or is no longer reachable.
-                    Please close this page and scan the host's QR code again
-                    once a new session is available.
+                    Please close this page and scan the host's QR code
+                    or enter the session link again once sharing is available.
                 </p>
-
-                <div class="confirmation-actions">
-                    <button type="button"
-                        class="confirm-leave-button"
-                        id="dismissDisconnectedPopup">
-                        Got it
-                    </button>
-                </div>
             </section>
         `;
 
+        overlay.style.zIndex = "9999";
         document.body.appendChild(overlay);
 
-        document.getElementById("dismissDisconnectedPopup").addEventListener("click", () => {
-            DropZoneAPI.clearToken();
-            sessionStorage.removeItem("dropzone_session_name");
-            overlay.remove();
+        Array.from(document.body.children).forEach(element => {
+            if (element !== overlay && element.tagName !== "SCRIPT") {
+                element.inert = true;
+            }
         });
     }
+
+    window.addEventListener(
+        "dropzone:session-expired",
+        showHostDisconnectedPopup
+    );
 
     checkHostConnection();
     setInterval(checkHostConnection, 5000);

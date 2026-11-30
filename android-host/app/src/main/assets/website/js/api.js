@@ -21,6 +21,7 @@ const DropZoneAPI = (() => {
 
     function clearToken() {
         sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem("dropzone_session_name");
     }
 
     function isJoinPage() {
@@ -40,7 +41,8 @@ const DropZoneAPI = (() => {
     function handleExpiredSession(status) {
         if (status !== 401 && status !== 409) return;
 
-        redirectToJoin();
+        window.dispatchEvent(new Event("dropzone:session-expired"));
+        clearToken();
     }
 
     /* check whether the current session is still valid  */
@@ -65,7 +67,7 @@ const DropZoneAPI = (() => {
             });
 
             if (response.status === 401 || response.status === 409) {
-                redirectToJoin();
+                handleExpiredSession(response.status);
             }
 
         } catch (error) {
@@ -92,7 +94,7 @@ const DropZoneAPI = (() => {
 
         if (!isPublicJoin) {
             if (!token) {
-                redirectToJoin();
+                window.dispatchEvent(new Event("dropzone:session-expired"));
 
                 throw new Error("Please join the session before continuing.");
             }
