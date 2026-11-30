@@ -3152,3 +3152,47 @@ a:focus-visible {
         font-size: 14px;
     }
 }
+
+/* Consistent uploaded and shared file metadata */
+
+.file-details .uploaded-file-metadata,
+.upload-file-info .uploaded-file-metadata {
+    margin-top: 5px;
+    color: #536273;
+    font-size: 15px;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.uploaded-file-metadata .file-timestamp::before {
+    content: " · ";
+}
+
+/* Mobile file card layout */
+
+@media screen and (max-width: 900px) {
+    .file-details .uploaded-file-metadata,
+    .upload-file-info .uploaded-file-metadata {
+        font-size: 11px;
+    }
+
+    .uploaded-file-metadata .file-timestamp {
+        display: block;
+        margin-top: 2px;
+    }
+
+    .uploaded-file-metadata .file-timestamp::before {
+        content: none;
+    }
+
+    .upload-file-card-uploaded .download-button {
+        min-width: 42px;
+        min-height: 42px;
+        padding: 8px;
+    }
+
+    .upload-file-card-uploaded .download-button span {
+        display: none;
+    }
+}

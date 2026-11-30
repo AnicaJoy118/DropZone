@@ -16,12 +16,19 @@ const DropZoneAPI = (() => {
             throw new Error("A valid session token was not provided.");
         }
 
+        if (getToken() !== token) {
+            sessionStorage.removeItem("dropzone_uploaded_files");
+            sessionStorage.removeItem("dropzone_uploaded_links");
+        }
+
         sessionStorage.setItem(TOKEN_KEY, token);
     }
 
     function clearToken() {
         sessionStorage.removeItem(TOKEN_KEY);
         sessionStorage.removeItem("dropzone_session_name");
+        sessionStorage.removeItem("dropzone_uploaded_files");
+        sessionStorage.removeItem("dropzone_uploaded_links");
     }
 
     function isJoinPage() {

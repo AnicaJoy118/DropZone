@@ -25,7 +25,14 @@ function formatUploadDate(dateString) {
         return "Recently uploaded";
     }
 
-    return date.toLocaleString();
+    return date.toLocaleString("en-US", {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true
+    });
 }
 
 /* FILE CATEGORY DETECTION */

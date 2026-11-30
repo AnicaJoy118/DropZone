@@ -102,6 +102,34 @@ let previewObjectUrls = [];
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
+/* SESSION UPLOAD HISTORY */
+
+const UPLOADED_FILES_KEY = "dropzone_uploaded_files";
+const UPLOADED_LINKS_KEY = "dropzone_uploaded_links";
+
+function getUploadedIds(key) {
+    try {
+        const ids = JSON.parse(
+            sessionStorage.getItem(key) || "[]"
+        );
+
+        return Array.isArray(ids) ? ids : [];
+    } catch {
+        return [];
+    }
+}
+
+function rememberUploadedId(key, id) {
+    if (!DropZoneAPI.getToken() || !id) return;
+
+    const ids = getUploadedIds(key);
+
+    if (!ids.includes(id)) {
+        ids.push(id);
+        sessionStorage.setItem(key, JSON.stringify(ids));
+    }
+}
+
 /* Open preview popup */
 
 function openFilePreview() {
@@ -365,22 +393,228 @@ function setCardProgress(card, percentage) {
     }
 }
 
+async function downloadUploadedFile(file, button) {
+    const token = DropZoneAPI.getToken();
 
-/* Move successful file to Uploaded */
+    if (!token) return;
 
-function markFileAsUploaded(card, uploadedFile) {
-    card.classList.add("upload-file-card-uploaded");
+    button.disabled = true;
 
-    card.dataset.fileId = uploadedFile.id;
-    card.dataset.downloadUrl = uploadedFile.downloadUrl;
+    const label = button.querySelector("span");
+    label.textContent = "Preparing...";
 
-    const progressRow = card.querySelector(".upload-progress-row");
+    try {
+        const response = await fetch(
+            `/api/files/${encodeURIComponent(file.id)}/download`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                },
+                cache: "no-store"
+            }
+        );
 
-    if (progressRow) {
-        progressRow.remove();
+        if (response.status === 401 || response.status === 409) {
+            window.dispatchEvent(
+                new Event("dropzone:session-expired")
+            );
+            DropZoneAPI.clearToken();
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Unable to download this file.");
+        }
+
+        label.textContent = "Downloading...";
+
+        const blob = await response.blob();
+
+        if (DropZoneAPI.getToken() !== token) return;
+
+        const objectUrl = URL.createObjectURL(blob);
+
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = file.name;
+
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+
+        setTimeout(() => {
+            URL.revokeObjectURL(objectUrl);
+        }, 1000);
+
+    } catch (error) {
+        if (DropZoneAPI.getToken()) {
+            alert(error.message || "Download failed.");
+        }
+    } finally {
+        button.disabled = false;
+        label.textContent = "Download";
+    }
+}
+
+function createUploadedFileCard(file, existingThumbnail = null) {
+    const card = document.createElement("article");
+    card.className = "upload-file-card upload-file-card-uploaded";
+    card.dataset.fileId = file.id;
+    card.dataset.downloadUrl = file.downloadUrl;
+
+    const category = DropZoneCommon.getFileCategory(file);
+
+    const thumbnail = existingThumbnail ||
+        document.createElement("div");
+
+    thumbnail.className = "file-thumbnail";
+
+    if (!existingThumbnail) {
+        thumbnail.append(
+            DropZoneCommon.createFileTypeIcon(category)
+        );
+
+        if (category === "image") {
+            loadUploadedThumbnail(file, thumbnail, card);
+        }
     }
 
-    uploadedSection.append(card);
+    if (category === "image") {
+        thumbnail.classList.add("image-thumbnail");
+    }
+
+    const info = document.createElement("div");
+    info.className = "upload-file-info";
+
+    const heading = document.createElement("h3");
+    heading.textContent = file.name;
+    heading.title = file.name;
+
+    const metadata = document.createElement("p");
+    metadata.className = "uploaded-file-metadata";
+
+    const sizeAndType = document.createElement("span");
+    sizeAndType.textContent =
+        `${DropZoneCommon.formatFileSize(file.size)} · ${DropZoneCommon.getFileExtension(file.name)}`;
+
+    const timestamp = document.createElement("span");
+    timestamp.className = "file-timestamp";
+    timestamp.textContent =
+        DropZoneCommon.formatUploadDate(file.uploadedAt);
+
+    metadata.append(sizeAndType, timestamp);
+    info.append(heading, metadata);
+
+    const actions = document.createElement("div");
+    actions.className = "file-actions";
+
+    const downloadButton = document.createElement("button");
+    downloadButton.className = "download-button";
+    downloadButton.type = "button";
+
+    downloadButton.setAttribute(
+        "aria-label",
+        `Download ${file.name}`
+    );
+
+    downloadButton.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+            <path d="M12 3v12"></path>
+            <path d="m7 10 5 5 5-5"></path>
+            <path d="M4 17v3h16v-3"></path>
+        </svg>
+        <span>Download</span>
+    `;
+
+    downloadButton.addEventListener("click", () => {
+        downloadUploadedFile(file, downloadButton);
+    });
+
+    actions.append(downloadButton);
+
+    card.append(thumbnail, info, actions);
+
+    return card;
+}
+
+async function loadUploadedThumbnail(file, thumbnail, card) {
+    const token = DropZoneAPI.getToken();
+
+    if (!token) return;
+
+    try {
+        const response = await fetch(
+            `/api/files/${encodeURIComponent(file.id)}/download`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        if (response.status === 401 || response.status === 409) {
+            window.dispatchEvent(
+                new Event("dropzone:session-expired")
+            );
+            DropZoneAPI.clearToken();
+            return;
+        }
+
+        if (!response.ok) return;
+
+        const blob = await response.blob();
+
+        if (
+            !card.isConnected ||
+            DropZoneAPI.getToken() !== token
+        ) {
+            return;
+        }
+
+        const imageUrl = URL.createObjectURL(blob);
+        card._objectUrl = imageUrl;
+
+        const image = document.createElement("img");
+        image.src = imageUrl;
+        image.alt = `Preview of ${file.name}`;
+        image.loading = "lazy";
+
+        thumbnail.replaceChildren(image);
+
+    } catch (error) {
+        console.error("Unable to restore thumbnail:", error);
+    }
+}
+
+/* Move successful file to Uploaded */
+function markFileAsUploaded(card, uploadedFile) {
+    rememberUploadedId(
+        UPLOADED_FILES_KEY,
+        uploadedFile.id
+    );
+
+    const thumbnail = card.querySelector(".file-thumbnail");
+
+    const uploadedCard = createUploadedFileCard(
+        uploadedFile,
+        thumbnail
+    );
+
+    uploadedCard._objectUrl = card._objectUrl;
+    card._objectUrl = null;
+
+    card.remove();
+
+    const heading = uploadedSection.querySelector("h2");
+
+    if (heading) {
+        heading.after(uploadedCard);
+    } else {
+        uploadedSection.prepend(uploadedCard);
+    }
 
     updateUploadSections();
 }
@@ -748,6 +982,55 @@ function normalizeLinkUrl(input) {
     }
 }
 
+function createUploadedLinkCard(savedLink) {
+    const savedUrl = new URL(savedLink.url);
+    const title = savedLink.title || savedUrl.hostname;
+
+    const card = document.createElement("article");
+    card.className = "upload-link-card";
+    card.dataset.linkId = savedLink.id;
+
+    const icon = document.createElement("img");
+    icon.src = "assets/icon/icon_link_off.png";
+    icon.alt = "";
+    icon.className = "upload-link-symbol";
+
+    const info = document.createElement("div");
+    info.className = "upload-link-info";
+
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+
+    const anchor = document.createElement("a");
+    anchor.href = savedUrl.href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    anchor.textContent = savedUrl.href;
+
+    const open = document.createElement("a");
+    open.className = "upload-link-open";
+    open.href = savedUrl.href;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.setAttribute("aria-label", `Open ${title}`);
+
+    open.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2.2"
+             stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+            <path d="M14 3h7v7"></path>
+            <path d="M10 14 21 3"></path>
+            <path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"></path>
+        </svg>
+    `;
+
+    info.append(heading, anchor);
+    card.append(icon, info, open);
+
+    return card;
+}
+
 /* Submit link to the backend */
 
 linkUrlInput.addEventListener("input", () => {
@@ -808,52 +1091,17 @@ addLinkButton.addEventListener("click", async () => {
 
         // Use the link details returned by the backend.
         const savedLink = result.link;
-        const savedUrl = new URL(savedLink.url);
-        const title = savedLink.title || savedUrl.hostname;
 
-        const card = document.createElement("article");
-        card.className = "upload-link-card";
+        rememberUploadedId(UPLOADED_LINKS_KEY, savedLink.id);
 
-        const icon = document.createElement("img");
-        icon.src = "assets/icon/icon_link_off.png";
-        icon.alt = "";
-        icon.className = "upload-link-symbol";
+        const newCard = createUploadedLinkCard(savedLink);
+        const uploadedHeading = uploadedLinksSection.querySelector("h2");
 
-        const info = document.createElement("div");
-        info.className = "upload-link-info";
-
-        const heading = document.createElement("h3");
-        heading.textContent = title;
-
-        const anchor = document.createElement("a");
-        anchor.href = savedUrl.href;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        anchor.textContent = savedUrl.href;
-
-        const open = document.createElement("a");
-        open.className = "upload-link-open";
-        open.href = savedUrl.href;
-        open.target = "_blank";
-        open.rel = "noopener noreferrer";
-        open.setAttribute("aria-label", `Open ${title}`);
-
-        open.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2.2"
-                 stroke-linecap="round" stroke-linejoin="round"
-                 aria-hidden="true">
-                <path d="M14 3h7v7"></path>
-                <path d="M10 14 21 3"></path>
-                <path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"></path>
-            </svg>
-        `;
-
-        info.append(heading, anchor);
-
-        card.append(icon, info, open);
-
-        uploadedLinksSection.append(card);
+        if (uploadedHeading) {
+            uploadedHeading.after(newCard);
+        } else {
+            uploadedLinksSection.prepend(newCard);
+        }
 
         updateUploadedLinksCount();
         updateUploadSections();
@@ -884,7 +1132,185 @@ document.addEventListener("keydown", event => {
     }
 });
 
+let isRestoringUploadedFiles = false;
+
+async function restoreUploadedFiles() {
+    const token = DropZoneAPI.getToken();
+
+    if (!token || isRestoringUploadedFiles) return;
+
+    const ids = getUploadedIds(UPLOADED_FILES_KEY);
+
+    if (ids.length === 0) return;
+
+    isRestoringUploadedFiles = true;
+
+    try {
+        const result = await DropZoneAPI.request("/api/files", {
+            method: "GET",
+            cache: "no-store"
+        });
+
+        if (DropZoneAPI.getToken() !== token) return;
+
+        if (!result?.success || !Array.isArray(result.files)) {
+            return;
+        }
+
+        const ownedFiles = result.files.filter(file =>
+            ids.includes(file.id)
+        );
+
+        const currentIds = new Set(
+            ownedFiles.map(file => file.id)
+        );
+
+        // Remove files that are no longer shared.
+        uploadedSection
+            .querySelectorAll(".upload-file-card-uploaded")
+            .forEach(card => {
+                if (
+                    ids.includes(card.dataset.fileId) &&
+                    !currentIds.has(card.dataset.fileId)
+                ) {
+                    removeUploadingCard(card);
+                }
+            });
+
+        // Restore missing cards without duplicates.
+        ownedFiles.forEach(file => {
+            const exists = Array.from(
+                uploadedSection.querySelectorAll(
+                    ".upload-file-card-uploaded"
+                )
+            ).some(card => card.dataset.fileId === file.id);
+
+            if (!exists) {
+                uploadedSection.append(
+                    createUploadedFileCard(file)
+                );
+            }
+        });
+
+        // Preserve newly uploaded IDs and remove obsolete ones.
+        const latestIds = getUploadedIds(UPLOADED_FILES_KEY);
+
+        sessionStorage.setItem(
+            UPLOADED_FILES_KEY,
+            JSON.stringify(
+                latestIds.filter(id =>
+                    !ids.includes(id) || currentIds.has(id)
+                )
+            )
+        );
+
+        updateUploadSections();
+
+    } catch (error) {
+        console.error("Unable to restore uploaded files:", error);
+    } finally {
+        isRestoringUploadedFiles = false;
+    }
+}
+
+let isRestoringUploadedLinks = false;
+
+async function restoreUploadedLinks() {
+    const token = DropZoneAPI.getToken();
+
+    if (!token || isRestoringUploadedLinks) return;
+
+    const ids = getUploadedIds(UPLOADED_LINKS_KEY);
+
+    if (ids.length === 0) return;
+
+    isRestoringUploadedLinks = true;
+
+    try {
+        const result = await DropZoneAPI.request("/api/links", {
+            method: "GET",
+            cache: "no-store"
+        });
+
+        if (DropZoneAPI.getToken() !== token) return;
+
+        if (!result?.success || !Array.isArray(result.links)) {
+            return;
+        }
+
+        const ownedLinks = result.links.filter(link =>
+            ids.includes(link.id)
+        );
+
+        const currentIds = new Set(
+            ownedLinks.map(link => link.id)
+        );
+
+        // Remove cards that are no longer shared.
+        uploadedLinksSection
+            .querySelectorAll(".upload-link-card")
+            .forEach(card => {
+                if (
+                    ids.includes(card.dataset.linkId) &&
+                    !currentIds.has(card.dataset.linkId)
+                ) {
+                    card.remove();
+                }
+            });
+
+        // Restore missing cards without creating duplicates.
+        ownedLinks.forEach(link => {
+            const exists = Array.from(
+                uploadedLinksSection.querySelectorAll(".upload-link-card")
+            ).some(card => card.dataset.linkId === link.id);
+
+            if (!exists) {
+                uploadedLinksSection.append(
+                    createUploadedLinkCard(link)
+                );
+            }
+        });
+
+        // Keep newly submitted links and remove obsolete IDs.
+        const latestIds = getUploadedIds(UPLOADED_LINKS_KEY);
+
+        sessionStorage.setItem(
+            UPLOADED_LINKS_KEY,
+            JSON.stringify(
+                latestIds.filter(id =>
+                    !ids.includes(id) || currentIds.has(id)
+                )
+            )
+        );
+
+        updateUploadSections();
+
+    } catch (error) {
+        console.error("Unable to restore uploaded links:", error);
+    } finally {
+        isRestoringUploadedLinks = false;
+    }
+}
+
 /* INITIALIZE */
 
 updateUploadSections();
 updateUploadedLinksCount();
+
+restoreUploadedFiles();
+restoreUploadedLinks();
+
+window.addEventListener("pageshow", () => {
+    restoreUploadedFiles();
+    restoreUploadedLinks();
+});
+
+setInterval(() => {
+    if (
+        document.visibilityState === "visible" &&
+        DropZoneAPI.getToken()
+    ) {
+        restoreUploadedFiles();
+        restoreUploadedLinks();
+    }
+}, 5000);

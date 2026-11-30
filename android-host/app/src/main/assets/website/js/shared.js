@@ -153,9 +153,18 @@ function createFileCard(file) {
     name.textContent = file.name;
 
     const metadata = document.createElement("p");
-    metadata.textContent =
-        `${DropZoneCommon.formatFileSize(file.size)} · ${category.toUpperCase()} · ${DropZoneCommon.formatUploadDate(file.uploadedAt)}`;
+    metadata.className = "uploaded-file-metadata";
 
+    const sizeAndType = document.createElement("span");
+    sizeAndType.textContent =
+        `${DropZoneCommon.formatFileSize(file.size)} · ${DropZoneCommon.getFileExtension(file.name)}`;
+
+    const timestamp = document.createElement("span");
+    timestamp.className = "file-timestamp";
+    timestamp.textContent =
+        DropZoneCommon.formatUploadDate(file.uploadedAt);
+
+    metadata.append(sizeAndType, timestamp);
     details.append(name, metadata);
 
     const actions = document.createElement("div");
