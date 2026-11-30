@@ -153,19 +153,61 @@ fun DropZoneHost() {
         // ---------- sharing files and links from the host ----------
         onFilesPicked = { uris ->
             scope.launch {
+                var oversized = 0
+                var inactive = 0
                 var failed = 0
+
                 for (uri in uris) {
-                    val shared = withContext(Dispatchers.IO) {
-                        runCatching { backend.shareLocalFile(uri) }.getOrNull()
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            backend.shareLocalFile(uri)
+                        }
                     }
-                    if (shared == null) failed++
+
+                    result.onSuccess { shared ->
+                        if (shared == null) {
+                            inactive++
+                        }
+                    }.onFailure { exception ->
+                        if (
+                            exception is IllegalArgumentException &&
+                            exception.message == "File exceeds the 25 MiB size limit."
+                        ) {
+                            oversized++
+                        } else {
+                            failed++
+                        }
+                    }
                 }
-                if (failed > 0) {
-                    toast(
-                        if (failed == 1) "Couldn't share 1 file. Make sure sharing is turned on, then try again."
-                        else "Couldn't share $failed files. Make sure sharing is turned on, then try again."
+
+                val errors = mutableListOf<String>()
+
+                if (oversized > 0) {
+                    errors.add(
+                        if (oversized == 1)
+                            "File too large. Maximum: 25 MiB."
+                        else
+                            "$oversized files exceed the 25 MiB limit."
                     )
                 }
+
+                if (inactive > 0) {
+                    errors.add("Sharing is no longer active.")
+                }
+
+                if (failed > 0) {
+                    errors.add(
+                        if (failed == 1)
+                            "Couldn't share 1 file."
+                        else
+                            "Couldn't share $failed files."
+                    )
+                }
+
+                if (errors.isNotEmpty()) {
+                    toast(errors.joinToString(" "))
+                }
+
                 refresh()
             }
         },
