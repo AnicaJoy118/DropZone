@@ -669,7 +669,7 @@ fun QrPanel(state: DropZoneUiState, onExpand: () -> Unit) {
                 Icon(Icons.Filled.Info, null, tint = DZ.Blue, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Connect to the hotspot, scan the QR code, or enter the link.",
+                    "Join the same Wi-Fi or hotspot, then scan the QR code or enter the link.",
                     fontSize = 12.sp, color = DZ.Navy, modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onExpand) {
@@ -1545,11 +1545,10 @@ private enum class SettingsDialog {
     Session, ClearFiles, ClearLinks, Team, Help
 }
 
-// TODO: put your real names here
 private val teamMembers = listOf(
-    "Android Host App (feature/android-host): Diane G. Cleofe",
-    "HTTP Server (feature/backend): Angelica Bautista",
-    "Joiner Website (feature/joiner-web): Rheigne Ysabel Abril"
+    "Diane G. Cleofe\nAndroid Host App",
+    "Angelica Joy G. Bautista\nBackend & HTTP Server",
+    "Rheigne Ysabel M. Abril\nJoiner Website"
 )
 
 @Composable
@@ -1624,7 +1623,7 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
         SettingsCard("About", Icons.Filled.Info) {
             SettingsRow(Icons.Filled.Info, "App version", "DropZone v$version")
             SettingsRow(Icons.Filled.Groups, "Team", "See who made DropZone", onClick = { dialog = SettingsDialog.Team })
-            SettingsRow(Icons.Filled.Link, "Help", "How to share files", onClick = { dialog = SettingsDialog.Help })
+            SettingsRow(Icons.Filled.Link, "Help", "How to use DropZone", onClick = { dialog = SettingsDialog.Help })
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -1668,12 +1667,14 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
             onDismiss = { dialog = null }
         )
         SettingsDialog.Help -> InfoDialog(
-            title = "How to share files",
+            title = "How to use DropZone",
             lines = listOf(
-                "1. Turn the server ON in the Home tab and set a session password.",
+                "1. Turn on sharing in the Home tab and set a session password.",
                 "2. Add files or links in the Upload tab.",
-                "3. Share the link or QR code, and the password, with other devices.",
-                "4. They open it on the same Wi-Fi and enter the password to see your files."
+                "3. Connect other devices to the same Wi-Fi network or hotspot.",
+                "4. Share the QR code or session link and password with Joiners.",
+                "5. Joiners can upload and access files and links through their web browsers.",
+                "6. Turn off sharing when the session is finished."
             ),
             onDismiss = { dialog = null }
         )
@@ -1825,12 +1826,52 @@ private fun InfoDialog(title: String, lines: List<String>, onDismiss: () -> Unit
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
-        title = { Text(title, fontWeight = FontWeight.Bold, color = DZ.Navy) },
+        title = {
+            Text(
+                title,
+                fontWeight = FontWeight.Bold,
+                color = DZ.Navy
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                lines.forEach { Text(it, fontSize = 14.sp) }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                lines.forEach { line ->
+                    if (title == "Team") {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = line.substringBefore("\n"),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DZ.Navy
+                            )
+                            Text(
+                                text = line.substringAfter("\n", ""),
+                                fontSize = 13.sp,
+                                color = Color(0xFF475569)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = line,
+                            fontSize = 14.sp,
+                            color = DZ.Navy
+                        )
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = DZ.Blue, fontWeight = FontWeight.Bold) } }
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    "OK",
+                    color = DZ.Blue,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     )
 }
