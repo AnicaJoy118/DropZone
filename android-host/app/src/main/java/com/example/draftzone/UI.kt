@@ -100,8 +100,11 @@ data class UiFile(
     val id: String,
     val name: String,
     val sizeBytes: Long,
-    val link: String = "",     // full download link, empty when sharing is off
-    val savedId: String = id
+    val link: String = "",
+    val savedId: String = id,
+    val mimeType: String = "",
+    val timestamp: String = "",
+    val storagePath: String = ""
 ) {
     val sizeLabel: String get() = formatSize(sizeBytes)
 }
@@ -156,6 +159,34 @@ fun formatSize(bytes: Long): String = when {
     bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1e6)
     bytes >= 1_000 -> "%.1f KB".format(bytes / 1e3)
     else -> "$bytes B"
+}
+
+private fun formatFileType(name: String, mimeType: String): String {
+    return name.substringAfterLast(".", "")
+        .uppercase()
+        .ifBlank {
+            mimeType.substringBefore("/").uppercase().ifBlank { "FILE" }
+        }
+}
+
+private fun formatFileTimestamp(timestamp: String): String {
+    if (timestamp.isBlank()) return ""
+
+    return runCatching {
+        val parser = java.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss",
+            java.util.Locale.US
+        ).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+
+        val date = parser.parse(timestamp) ?: return timestamp
+
+        java.text.SimpleDateFormat(
+            "M/d/yyyy, h:mm a",
+            java.util.Locale.US
+        ).format(date)
+    }.getOrDefault(timestamp)
 }
 
 // =====================================================================
@@ -931,6 +962,46 @@ private fun ItemMenu(
 }
 
 @Composable
+private fun StoredFileThumbnail(file: UiFile) {
+    val context = LocalContext.current
+
+    val thumbnail by produceState<ImageBitmap?>(
+        initialValue = null,
+        file.storagePath,
+        file.mimeType
+    ) {
+        value = null
+
+        if (
+            file.mimeType.startsWith("image/") &&
+            file.storagePath.isNotBlank()
+        ) {
+            value = withContext(Dispatchers.IO) {
+                loadFileThumbnail(
+                    context,
+                    Uri.fromFile(java.io.File(file.storagePath))
+                )
+            }
+        }
+    }
+
+    val bitmap = thumbnail
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = file.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(width = 52.dp, height = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+        )
+    } else {
+        FileTypeIcon(file.name)
+    }
+}
+
+@Composable
 fun FileCard(
     file: UiFile,
     saved: Boolean = false,
@@ -960,7 +1031,7 @@ fun FileCard(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FileTypeIcon(file.name)
+        StoredFileThumbnail(file)
 
         Spacer(Modifier.width(10.dp))
 
@@ -975,10 +1046,19 @@ fun FileCard(
             )
 
             Text(
-                file.sizeLabel,
+                "${file.sizeLabel} · ${formatFileType(file.name, file.mimeType)}",
                 fontSize = 11.sp,
-                color = DZ.Navy
+                color = Color(0xFF475569)
             )
+
+            if (file.timestamp.isNotBlank()) {
+                Text(
+                    formatFileTimestamp(file.timestamp),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    color = Color(0xFF475569)
+                )
+            }
         }
 
         if (saved) {

@@ -42,14 +42,28 @@ private fun BackendSharedFile.toUi(serverUrl: String?) = UiFile(
     name = name,
     sizeBytes = size,
     link = if (serverUrl != null) serverUrl + downloadUrl else "",
-    savedId = savedId
+    savedId = savedId,
+    mimeType = mimeType,
+    timestamp = uploadedAt,
+    storagePath = storagePath
 )
 
-private fun BackendSharedLink.toUi() = UiLink(id = id, title = title, url = url, savedId = savedId)
+private fun BackendSharedLink.toUi() =
+    UiLink(id = id, title = title, url = url, savedId = savedId)
 
-private fun BackendSavedFile.toUi() = UiFile(id = id, name = name, sizeBytes = size, link = "", savedId = id)
+private fun BackendSavedFile.toUi() = UiFile(
+    id = id,
+    name = name,
+    sizeBytes = size,
+    link = "",
+    savedId = id,
+    mimeType = mimeType,
+    timestamp = savedAt,
+    storagePath = storagePath
+)
 
-private fun BackendSavedLink.toUi() = UiLink(id = id, title = title, url = url, savedId = id)
+private fun BackendSavedLink.toUi() =
+    UiLink(id = id, title = title, url = url, savedId = id)
 
 // ---------- one read of everything the screens need ----------
 private data class Snapshot(
