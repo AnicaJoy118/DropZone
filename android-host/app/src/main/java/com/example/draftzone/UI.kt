@@ -52,9 +52,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.graphics.BitmapFactory
+import android.provider.OpenableColumns
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.net.URI
+
 
 // =====================================================================
 // This file is UI only. It never calls the backend.
@@ -456,11 +464,8 @@ fun MainScaffold(state: DropZoneUiState, actions: DropZoneActions) {
                             onToggle = { on ->
                                 if (!on) {
                                     actions.onStop()
-                                } else if (state.sessionPassword.isBlank()) {
-                                    // a session password is required before sharing starts
-                                    askSetup = true
                                 } else {
-                                    actions.onStart(state.sessionName, state.sessionPassword)
+                                    askSetup = true
                                 }
                             },
                             onViewAll = { tab = Tab.Shared }
@@ -603,11 +608,11 @@ fun ServerCard(on: Boolean, busy: Boolean, sessionName: String, onToggle: (Boole
                     color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("PLEASE WAIT...", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("PLEASE WAIT...", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
             } else {
-                Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, null)
+                Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, null, tint = Color.White)
                 Spacer(Modifier.width(8.dp))
-                Text(if (on) "TURN OFF" else "TURN ON", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(if (on) "TURN OFF" else "TURN ON", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
             }
         }
     }
@@ -1148,8 +1153,40 @@ fun LinkCard(
 fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
     val downloadFile = rememberFileDownloader(actions.onDownloadFile)
     var mode by rememberSaveable { mutableStateOf(0) }   // 0 = files, 1 = links
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) actions.onFilesPicked(uris)
+    var pendingFiles by remember {
+        mutableStateOf<List<Uri>>(emptyList())
+    }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isNotEmpty() && state.serverOn && !state.busy) {
+            pendingFiles = (pendingFiles + uris).distinct()
+        }
+    }
+
+    if (pendingFiles.isNotEmpty()) {
+        ShareFilesDialog(
+            uris = pendingFiles,
+            enabled = state.serverOn && !state.busy,
+            onRemove = { uri ->
+                pendingFiles = pendingFiles.filterNot { it == uri }
+            },
+            onAddMore = {
+                picker.launch("*/*")
+            },
+            onConfirm = {
+                val selectedFiles = pendingFiles
+                pendingFiles = emptyList()
+
+                if (state.serverOn && !state.busy) {
+                    actions.onFilesPicked(selectedFiles)
+                }
+            },
+            onDismiss = {
+                pendingFiles = emptyList()
+            }
+        )
     }
 
     Column(
@@ -1542,7 +1579,7 @@ fun SharedScreen(state: DropZoneUiState, actions: DropZoneActions) {
 // Settings
 // =====================================================================
 private enum class SettingsDialog {
-    Session, ClearFiles, ClearLinks, Team, Help
+    ClearFiles, ClearLinks, Team, Help
 }
 
 private val teamMembers = listOf(
@@ -1571,29 +1608,7 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        PageTitle("Settings", "Manage your session and storage.")
-
-        // ---------- Session ----------
-        SettingsCard("Session", Icons.Filled.Wifi) {
-            if (state.serverOn) {
-                Text(
-                    "Turn the server off to change the session name or password.",
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DZ.Red,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-            }
-            SettingsRow(
-                Icons.Filled.Edit, "Session name", state.sessionName,
-                enabled = !state.serverOn, onClick = { dialog = SettingsDialog.Session }
-            )
-            SettingsRow(
-                Icons.Filled.Lock, "Session password",
-                if (state.sessionPassword.isBlank()) "Required. Tap to set one."
-                else "\u2022\u2022\u2022\u2022\u2022\u2022  Joiners must enter this",
-                enabled = !state.serverOn, onClick = { dialog = SettingsDialog.Session }
-            )
-            SettingsRow(Icons.Filled.Wifi, "Port", "${state.port} (set by the app)")
-        }
+        PageTitle("Settings", "Manage your storage and app information.")
 
         // ---------- Storage ----------
         SettingsCard("Storage", Icons.Filled.Storage) {
@@ -1629,18 +1644,6 @@ fun SettingsScreen(state: DropZoneUiState, actions: DropZoneActions) {
     }
 
     when (dialog) {
-        SettingsDialog.Session -> SessionSetupDialog(
-            name = state.sessionName,
-            password = state.sessionPassword,
-            intro = null,
-            onDismiss = { dialog = null },
-            onConfirm = { name, password ->
-                actions.onSessionNameChange(name)
-                actions.onPasswordChange(password)
-                dialog = null
-                Toast.makeText(context, "Session saved", Toast.LENGTH_SHORT).show()
-            }
-        )
         SettingsDialog.ClearFiles -> ConfirmDialog(
             title = "Remove all shared files?",
             message = "This removes ${state.files.size} ${if (state.files.size == 1) "file" else "files"} from the current session. Your saved files will be kept.",
@@ -1874,4 +1877,393 @@ private fun InfoDialog(title: String, lines: List<String>, onDismiss: () -> Unit
             }
         }
     )
+}
+
+private data class SelectedFileInfo(
+    val name: String,
+    val size: Long?,
+    val type: String,
+    val mimeType: String
+)
+
+private fun readSelectedFileInfo(
+    context: Context,
+    uri: Uri
+): SelectedFileInfo {
+    var name = uri.lastPathSegment ?: "Selected file"
+    var size: Long? = null
+
+    val resolver = context.contentResolver
+
+    runCatching {
+        resolver.query(
+            uri,
+            arrayOf(
+                OpenableColumns.DISPLAY_NAME,
+                OpenableColumns.SIZE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(
+                    OpenableColumns.DISPLAY_NAME
+                )
+
+                val sizeIndex = cursor.getColumnIndex(
+                    OpenableColumns.SIZE
+                )
+
+                if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                    name = cursor.getString(nameIndex)
+                }
+
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                    size = cursor.getLong(sizeIndex)
+                        .takeIf { it >= 0 }
+                }
+            }
+        }
+    }
+
+    val mimeType = runCatching {
+        resolver.getType(uri)
+    }.getOrNull() ?: "application/octet-stream"
+
+    val type = name.substringAfterLast(".", "")
+        .uppercase()
+        .ifBlank {
+            mimeType.substringBefore("/")
+                .uppercase()
+        }
+
+    return SelectedFileInfo(
+        name = name,
+        size = size,
+        type = type,
+        mimeType = mimeType
+    )
+}
+
+private fun loadFileThumbnail(
+    context: Context,
+    uri: Uri
+): ImageBitmap? {
+    return runCatching {
+        val resolver = context.contentResolver
+
+        val bounds = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+
+        resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return@runCatching null
+        }
+
+        var sampleSize = 1
+
+        while (
+            bounds.outWidth / sampleSize > 256 ||
+            bounds.outHeight / sampleSize > 256
+        ) {
+            sampleSize *= 2
+        }
+
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+
+        resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+                ?.asImageBitmap()
+        }
+    }.getOrNull()
+}
+
+@Composable
+private fun SelectedFileCard(
+    uri: Uri,
+    onRemove: () -> Unit
+) {
+    val context = LocalContext.current
+
+    val info by produceState<SelectedFileInfo?>(
+        initialValue = null,
+        key1 = uri
+    ) {
+        value = withContext(Dispatchers.IO) {
+            readSelectedFileInfo(context, uri)
+        }
+    }
+
+    val thumbnail by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = uri,
+        key2 = info?.mimeType
+    ) {
+        value = if (
+            info?.mimeType?.startsWith("image/") == true
+        ) {
+            withContext(Dispatchers.IO) {
+                loadFileThumbnail(context, uri)
+            }
+        } else {
+            null
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Color(0xFFF6F8FB),
+                RoundedCornerShape(12.dp)
+            )
+            .border(
+                1.dp,
+                Color(0xFFD3E2F2),
+                RoundedCornerShape(12.dp)
+            )
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(DZ.Sky),
+            contentAlignment = Alignment.Center
+        ) {
+            val image = thumbnail
+
+            if (image != null) {
+                Image(
+                    bitmap = image,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Icon(
+                    imageVector = when {
+                        info?.mimeType?.startsWith("image/") == true ->
+                            Icons.Filled.Image
+
+                        info?.mimeType?.startsWith("video/") == true ->
+                            Icons.Filled.VideoFile
+
+                        info?.mimeType?.startsWith("audio/") == true ->
+                            Icons.Filled.AudioFile
+
+                        else -> Icons.Filled.Description
+                    },
+                    contentDescription = null,
+                    tint = DZ.Blue,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = info?.name ?: "Loading file...",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = DZ.Navy,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = info?.let {
+                    val sizeText = it.size?.let { bytes ->
+                        formatSize(bytes)
+                    } ?: "Unknown size"
+
+                    "$sizeText · ${it.type}"
+                } ?: "Loading details...",
+                fontSize = 11.sp,
+                color = Color(0xFF475569)
+            )
+        }
+
+        IconButton(onClick = onRemove) {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = "Remove selected file",
+                tint = DZ.BlueDark
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareFilesDialog(
+    uris: List<Uri>,
+    enabled: Boolean,
+    onRemove: (Uri) -> Unit,
+    onAddMore: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White)
+                .border(
+                    2.dp,
+                    Color(0xFFD3E2F2),
+                    RoundedCornerShape(20.dp)
+                )
+        ) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "Review Selected Files",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DZ.Navy
+                    )
+
+                    Text(
+                        "Check your files before uploading.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = DZ.BlueDark
+                    )
+                }
+            }
+
+            // Selected files
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 360.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                DZ.BgBottom,
+                                DZ.BgTop
+                            )
+                        )
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                uris.forEach { uri ->
+                    key(uri) {
+                        SelectedFileCard(
+                            uri = uri,
+                            onRemove = { onRemove(uri) }
+                        )
+                    }
+                }
+            }
+
+            // Footer
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onAddMore,
+                    enabled = enabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DZ.BgBottom,
+                        contentColor = DZ.BlueDark
+                    )
+                ) {
+                    Text(
+                        "+ Add More Files",
+                        fontWeight = FontWeight.Bold,
+                        color = DZ.BlueDark
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFE8EDF3)
+                        )
+                    ) {
+                        Text(
+                            "Cancel",
+                            color = DZ.Navy,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Button(
+                        onClick = onConfirm,
+                        enabled = enabled && uris.isNotEmpty(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DZ.Blue
+                        )
+                    ) {
+                        Text(
+                            "Upload Files (${uris.size})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
