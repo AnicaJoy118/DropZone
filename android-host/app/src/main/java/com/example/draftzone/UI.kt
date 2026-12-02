@@ -292,10 +292,17 @@ private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = this.dra
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = DZ.Navy,
+    unfocusedTextColor = DZ.Navy,
     focusedContainerColor = Color.White,
     unfocusedContainerColor = Color.White,
     focusedBorderColor = DZ.Blue,
-    unfocusedBorderColor = DZ.Blue.copy(alpha = 0.3f)
+    unfocusedBorderColor = DZ.Blue.copy(alpha = 0.3f),
+    focusedLabelColor = DZ.Blue,
+    unfocusedLabelColor = Color(0xFF64748B),
+    focusedPlaceholderColor = Color(0xFF64748B),
+    unfocusedPlaceholderColor = Color(0xFF64748B),
+    cursorColor = DZ.Blue
 )
 
 // =====================================================================
@@ -1328,7 +1335,12 @@ fun UploadScreen(state: DropZoneUiState, actions: DropZoneActions) {
                     onClick = { picker.launch("*/*") },
                     enabled = state.serverOn && !state.busy,
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DZ.Blue),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DZ.Blue,
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFFB0C8DF),
+                        disabledContentColor = DZ.Navy.copy(alpha = 0.5f)
+                    ),
                     modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
                     Icon(Icons.Filled.Upload, null)
@@ -1531,7 +1543,10 @@ fun AddLinkPanel(
                 enabled = enabled && !submitting,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = DZ.Blue
+                    containerColor = DZ.Blue,
+                    contentColor = Color.White,
+                    disabledContainerColor = DZ.Sky,
+                    disabledContentColor = DZ.Navy.copy(alpha = 0.5f)
                 ),
                 modifier = Modifier.weight(1.4f).height(46.dp)
             ) {
@@ -1874,7 +1889,8 @@ private fun SessionSetupDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     intro ?: "Joiners must enter the password to open your files and links.",
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    color = DZ.Navy
                 )
                 OutlinedTextField(
                     value = nameText,
@@ -1882,6 +1898,7 @@ private fun SessionSetupDialog(
                     label = { Text("Session name (optional)") },
                     placeholder = { Text(DEFAULT_SESSION_NAME) },
                     singleLine = true,
+                    colors = fieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -1889,6 +1906,7 @@ private fun SessionSetupDialog(
                     onValueChange = { passwordText = it },
                     label = { Text("Session password") },
                     singleLine = true,
+                    colors = fieldColors(),
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
